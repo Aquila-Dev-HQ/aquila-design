@@ -408,6 +408,27 @@ describe('DesignScreen', () => {
     expect(w.text()).toContain('Not saved')
   })
 
+  it('aChangedFontsFolderCanBeSavedWithoutAnEdit', async () => {
+    const line = 'The fonts folder has changed since the last Save. Save to use the fonts as they are now.'
+    const w = await open(design({ fonts: folderFonts(), fontsChanged: true }))
+
+    expect(w.text()).toContain(line)
+    expect(w.text()).not.toContain('Unsaved changes')
+    expect(button(w, 'Save').attributes('disabled')).toBeUndefined()
+    expect(button(w, 'Reset').attributes('disabled')).toBeDefined()
+
+    // The read after the save fails: the line must go all the same.
+    api.mockResolvedValueOnce({ compiled: true, output: '' }).mockRejectedValueOnce(refusal(500))
+    await save(w)
+
+    expect(sent()).toEqual({
+      values: defaultValues(), colors: [], faces: { 'Inter/Inter-Bold.woff2': { weight: '700', style: 'normal' } },
+    })
+    expect(w.text()).not.toContain(line)
+    expect(w.text()).toContain('Saved and compiled')
+    expect(button(w, 'Save').attributes('disabled')).toBeDefined()
+  })
+
   it('aFamilyWithoutAFaceIsNotInTheDropDown', async () => {
     const w = await open(design({ fonts: folderFonts(), fontProblems: ['Legacy is not read.'] }))
 

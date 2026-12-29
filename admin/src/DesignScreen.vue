@@ -115,6 +115,8 @@ async function save() {
     // The file is written, whether or not it compiled.
     loaded.value = copy(form.value)
     uncompiled.value = !result.compiled
+    // The file now declares the fonts as the folder has them, also if reading it back fails.
+    if (design.value) design.value.fontsChanged = false
     outcome.value = result.compiled ? { kind: 'saved' } : { kind: 'uncompiled', output: result.output }
     // Read back: a file that was just placed is now a face, and its family can be chosen.
     await load()
@@ -247,10 +249,14 @@ const otherErrors = computed(() => {
         <PreviewPanel :values="previewValues" :fonts="design.fonts" />
         <p class="estimate">Shades and text-on-colour are estimates until you save.</p>
 
+        <p v-if="design.fontsChanged" class="stale">
+          The fonts folder has changed since the last Save. Save to use the fonts as they are now.
+        </p>
+
         <div class="actions">
           <span v-if="dirty" class="unsaved">Unsaved changes</span>
           <UButton label="Reset" color="neutral" variant="outline" :disabled="saving || !dirty" @click="reset" />
-          <UButton label="Save" :loading="saving" :disabled="saving || (!dirty && !uncompiled)" @click="save" />
+          <UButton label="Save" :loading="saving" :disabled="saving || (!dirty && !uncompiled && !design.fontsChanged)" @click="save" />
         </div>
 
         <p role="status">
@@ -345,6 +351,9 @@ pre {
   align-items: center;
   justify-content: flex-end;
   gap: 0.75rem;
+}
+.stale {
+  font-size: 0.875rem;
 }
 .unsaved {
   margin-right: auto;

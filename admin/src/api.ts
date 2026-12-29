@@ -45,6 +45,8 @@ export interface Design {
   definitions: Definition[]
   fonts: Font[]
   fontProblems: string[]
+  /** Whether the fonts folder has changed, so that a save would write other fonts than the file declares. */
+  fontsChanged: boolean
 }
 
 export type Placement = Pick<Face, 'weight' | 'style'>

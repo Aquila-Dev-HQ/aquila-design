@@ -122,7 +122,7 @@ class DesignEditorIT {
         JsonNode design = get();
 
         assertThat(design.propertyNames()).containsExactlyInAnyOrder("readable", "problems", "content", "file",
-                "values", "colors", "definitions", "fonts", "fontProblems");
+                "values", "colors", "definitions", "fonts", "fontProblems", "fontsChanged");
         assertThat(design.get("readable").asBoolean()).isTrue();
         assertThat(design.get("problems").isEmpty()).isTrue();
         assertThat(design.get("content").isNull()).isTrue();
@@ -401,6 +401,37 @@ class DesignEditorIT {
                 .containsExactly("Odd/Odd-Regular.woff2");
         assertThat(family.get("problems").valueStream().map(JsonNode::asString))
                 .singleElement().asString().contains("Odd/B.woff2", "Odd/Odd-Regular.woff2");
+    }
+
+    @Test
+    void saysWhenTheValuesFileIsBehindTheFontsFolder() throws Exception {
+        assertThat(fontsChanged()).as("no fonts, no file").isFalse();
+        font("Inter/Inter-Bold.woff2");
+        assertThat(fontsChanged()).as("a file the values file does not have yet").isTrue();
+        save(body(defaults()));
+        assertThat(fontsChanged()).as("straight after a save").isFalse();
+
+        font("Inter/Inter-Regular.woff2");
+        assertThat(fontsChanged()).as("a file added").isTrue();
+        save(body(defaults()));
+        assertThat(fontsChanged()).isFalse();
+
+        delete(site.resolve("src/main/resources/static/fonts/Inter/Inter-Bold.woff2"));
+        assertThat(fontsChanged()).as("a file removed").isTrue();
+        save(body(defaults()));
+        assertThat(fontsChanged()).isFalse();
+
+        // A file that only waits to be placed changes nothing a save would write.
+        font("Inter/Inter.woff2");
+        assertThat(fontsChanged()).isFalse();
+
+        Files.writeString(valuesFile(), "nonsense");
+        font("Inter/Inter-Light.woff2");
+        assertThat(fontsChanged()).as("an unreadable file").isFalse();
+    }
+
+    private boolean fontsChanged() throws Exception {
+        return get().get("fontsChanged").asBoolean();
     }
 
     @Test

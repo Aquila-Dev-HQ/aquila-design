@@ -49,6 +49,7 @@ export function design(changes: Partial<Design> = {}): Design {
     definitions: definitions(),
     fonts: [builtIn('system-sans', 'System sans-serif'), builtIn('system-serif', 'System serif'), builtIn('system-mono', 'System monospace')],
     fontProblems: [],
+    fontsChanged: false,
     ...changes,
   }
 }

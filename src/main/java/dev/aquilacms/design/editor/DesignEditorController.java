@@ -42,9 +42,12 @@ public class DesignEditorController {
      * @param definitions  the values a site can set
      * @param fonts        the built-in fonts and the families of the fonts folder
      * @param fontProblems what is wrong with the folders that are not families
+     * @param fontsChanged whether a save would declare other font files, weights or styles than the values file does,
+     *                     because the fonts folder has changed; false when the file cannot be read
      */
     record Design(boolean readable, List<String> problems, String content, String file, Map<String, String> values,
-            List<NamedColour> colors, List<ValueDefinition> definitions, List<Font> fonts, List<String> fontProblems) {
+            List<NamedColour> colors, List<ValueDefinition> definitions, List<Font> fonts, List<String> fontProblems,
+            boolean fontsChanged) {
     }
 
     /** One font; it can be chosen when it is built in or has a face. */
@@ -86,7 +89,8 @@ public class DesignEditorController {
                 (key, label) -> fonts.add(new Font(key, label, true, List.of(), List.of(), List.of())));
         List<String> fontProblems = new ArrayList<>();
         Map<String, FontFace> placed = values == null ? Map.of() : placements(values.faces(), Map.of());
-        for (FontFamily family : fontFolder.families(placed)) {
+        List<FontFamily> families = fontFolder.families(placed);
+        for (FontFamily family : families) {
             // Without a font file there is no family to offer, only what is wrong with the folder.
             if (family.faces().isEmpty() && family.unplaced().isEmpty() && !family.problems().isEmpty()) {
                 fontProblems.addAll(family.problems());
@@ -102,7 +106,13 @@ public class DesignEditorController {
                 site.directory().relativize(site.valuesFile()).toString().replace('\\', '/'),
                 values == null ? null : values.values(),
                 values == null ? null : values.colours(),
-                DesignValues.DEFINITIONS, fonts, fontProblems);
+                DesignValues.DEFINITIONS, fonts, fontProblems, values != null && !declares(values, families));
+    }
+
+    /** Whether the values file declares the faces that a save would write for these families, in whatever order. */
+    private static boolean declares(Values values, List<FontFamily> families) {
+        return Set.copyOf(values.faces())
+                .equals(families.stream().flatMap(family -> family.faces().stream()).collect(Collectors.toSet()));
     }
 
     // The body is taken as plain JSON and checked by hand: bound to Java types, a number would pass for a text, and a
