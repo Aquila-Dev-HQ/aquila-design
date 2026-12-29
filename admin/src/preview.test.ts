@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { fontFaceRules, previewProperties } from './preview'
 import { defaultValues } from './testData'
+// The server's tests read the same file.
+import samples from '../../src/test/resources/value-samples.json'
 
 const values = (changes: Record<string, string> = {}) => ({ ...defaultValues(), ...changes })
 
@@ -75,12 +77,40 @@ describe('previewProperties', () => {
     },
   )
 
-  it('asks the browser which words are colours, where it can', () => {
-    vi.stubGlobal('CSS', { supports: (_: string, value: string) => value !== 'blu' })
-    const properties = previewProperties(values({ 'color-primary': 'blu', 'color-secondary': 'blue' }))
-    vi.unstubAllGlobals()
-    expect(properties).not.toHaveProperty(['--aq-color-primary'])
-    expect(properties['--aq-color-secondary']).toBe('blue')
+  describe('takes and refuses what a save does', () => {
+    const { names, colours, shadows } = samples
+    it.each([
+      ['color-primary', '--aq-color-primary', [...names, ...colours.accepted], colours.refused],
+      ['shadow', '--aq-shadow', shadows.accepted, shadows.refused],
+    ])('%s', (name, property, accepted, refused) => {
+      for (const value of accepted) expect(previewProperties(values({ [name]: value }))[property], value).toBe(value)
+      for (const value of refused) expect(previewProperties(values({ [name]: value })), value).not.toHaveProperty([property])
+    })
+
+    it('a value that is too long', () => {
+      const zeros = '0'.repeat(500)
+      const properties = previewProperties(
+        values({
+          'color-primary': `rgb(1 2 3${' '.repeat(500)})`, space: `${zeros}8px`, 'radius-small': `${zeros}8px`,
+          'heading-scale': `1.${zeros}`, shadow: `0${' '.repeat(500)}0`, 'font-text': 'a'.repeat(501),
+        }),
+      )
+      for (const name of ['color-primary', 'space-1', 'radius-small', 'font-size-h1', 'shadow', 'font-text']) {
+        expect(properties).not.toHaveProperty([`--aq-${name}`])
+      }
+      expect(previewProperties(values({ space: `${'0'.repeat(497)}8px` }))['--aq-space-1']).toBe('8px')
+
+      const start = performance.now()
+      previewProperties(values({ shadow: ' '.repeat(100_000) }))
+      expect(performance.now() - start).toBeLessThan(200)
+    })
+
+    it('a colour named like a shade', () => {
+      const properties = previewProperties(values({ 'color-primary-light': '#000000', 'color-accent-dark': '#000000' }))
+      expect(properties['--aq-color-primary-light']).toContain('color-mix(')
+      expect(properties).not.toHaveProperty(['--aq-color-accent-dark'])
+      expect(properties).not.toHaveProperty(['--aq-on-primary-light'])
+    })
   })
 
   it('yields no property for a half-typed value, and does not throw', () => {
@@ -103,6 +133,8 @@ describe('previewProperties', () => {
 })
 
 describe('fontFaceRules', () => {
+  afterEach(() => history.replaceState(null, '', '/'))
+
   const font = (key: string, builtIn: boolean, faces: { weight: string; style: string; file: string }[]) =>
     ({ key, label: key, builtIn, faces, unplaced: [], problems: [], clashed: [] })
 
@@ -115,6 +147,19 @@ describe('fontFaceRules', () => {
       '@font-face { font-family: "Inter"; font-style: italic; font-weight: 100 900; font-display: swap; ' +
         'src: url("/fonts/Inter/Inter%20%22v2%22%23.woff2") format("woff2"); }',
     )
+  })
+
+  it('loads the fonts from where the site is, also below a context path', () => {
+    const url = () => /url\("([^"]*)"\)/.exec(fontFaceRules([font('A', false, [{ weight: '400', style: 'normal', file: 'A/a.woff2' }])]))?.[1]
+    for (const [page, expected] of [
+      ['/cms/admin/design', '/fonts/A/a.woff2'],
+      ['/cms/admin/design/', '/fonts/A/a.woff2'],
+      ['/shop/cms/admin/design', '/shop/fonts/A/a.woff2'],
+      ['/a%20b/c/cms/admin/design', '/a%20b/c/fonts/A/a.woff2'],
+    ]) {
+      history.replaceState(null, '', page)
+      expect(url(), page).toBe(expected)
+    }
   })
 
   it('leaves out what is not a family name, a weight and a style', () => {

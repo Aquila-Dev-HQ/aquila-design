@@ -6,7 +6,7 @@ import { defaultValues, folderFonts } from './testData'
 const styles = () => [...document.head.querySelectorAll('style[data-aq-preview]')].map((s) => s.textContent)
 
 it('sets the properties on its own root only and shows the samples', () => {
-  const values = { ...defaultValues(), 'color-accent': '#e07a1f' }
+  const values = { ...defaultValues(), 'color-accent': '#e07a1f', 'color-accent-dark': '#000000' }
   const w = mount(PreviewPanel, { props: { values, fonts: folderFonts() }, attachTo: document.body })
   const root = w.element as HTMLElement
 

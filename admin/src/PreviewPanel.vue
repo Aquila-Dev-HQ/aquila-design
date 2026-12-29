@@ -3,7 +3,7 @@
 // this panel only, so the admin app keeps its own look.
 import { computed, onBeforeUnmount, watchEffect } from 'vue'
 import type { Font } from './api'
-import { COLOUR_NAME, fontFaceRules, previewProperties } from './preview'
+import { fontFaceRules, isColourName, previewProperties } from './preview'
 
 const props = defineProps<{
   /** The values by name; a colour of the site's own is `color-<name>`. */
@@ -16,7 +16,7 @@ const colours = computed(() =>
   Object.keys(props.values)
     .filter((key) => key.startsWith('color-'))
     .map((key) => key.slice('color-'.length))
-    .filter((name) => COLOUR_NAME.test(name)),
+    .filter(isColourName),
 )
 
 // The fonts of the folder, for as long as the panel is shown. A rule for a font that no sample uses loads nothing.

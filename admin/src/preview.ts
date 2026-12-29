@@ -10,30 +10,79 @@ const STACKS: Record<string, string> = {
   'system-mono': 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
 }
 
-// Each is matched against the whole value, as the server does it.
+// What the server takes, and nothing else: DesignValues and ColourForm say the same in Java, and the tests of both read
+// one file of samples. A longer text is refused unread, since these are matched at every keystroke and the time that some
+// of them take grows with the square of the length.
+const MAX_LENGTH = 500
 const LENGTH = /^(\d+(?:\.\d+)?|\.\d+)(px|rem)$/
 const NUMBER = /^(\d+(?:\.\d+)?|\.\d+)$/
 const FONT = /^[\p{L}\p{N}][\p{L}\p{N} _.-]*$/u
-const COLOUR = /^(?:#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})|[a-z]+|(?:rgba?|hsla?|hwb|(?:ok)?lab|(?:ok)?lch)\([-\da-z., /%]*\))$/i
 const SHADOW_LENGTH = /^(?:0|[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem|em))$/
-/** The name of a colour a site adds. */
-export const COLOUR_NAME = /^[a-z][a-z0-9-]{0,39}$/
+const COLOUR_NAME = /^[a-z][a-z0-9-]{0,39}$/
+
+/** The named colours of CSS. */
+const NAMES = new Set(
+  `
+  aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood
+  cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray
+  darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen
+  darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue
+  firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew
+  hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan
+  lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue
+  lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine
+  mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise
+  mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange
+  orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum
+  powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna
+  silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet
+  wheat white whitesmoke yellow yellowgreen
+`.trim().split(/\s+/),
+)
+const HEX = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i
+// The parts of a colour function.
+const N = '-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)'
+const PERCENTAGE = `${N}%`
+const EITHER = `${N}%?`
+const HUE = `${N}(?:deg|rad|grad|turn)?`
+/** Three components separated by spaces, the alpha after a slash. */
+const spaced = (name: string, ...parts: string[]) => new RegExp(`^${name}\\( *${parts.join(' +')}(?: */ *${EITHER})? *\\)$`)
+/** Three components and the alpha, separated by commas. */
+const commas = (name: string, ...parts: string[]) => new RegExp(`^${name}\\( *${parts.join(' *, *')}(?: *, *${EITHER})? *\\)$`)
+const FUNCTIONS = [
+  spaced('rgba?', EITHER, EITHER, EITHER),
+  spaced('hsla?', HUE, PERCENTAGE, PERCENTAGE),
+  spaced('hwb', HUE, PERCENTAGE, PERCENTAGE),
+  spaced('(?:ok)?lab', EITHER, EITHER, EITHER),
+  spaced('(?:ok)?lch', EITHER, EITHER, HUE),
+  commas('rgba?', EITHER, EITHER, EITHER),
+  commas('hsla?', HUE, PERCENTAGE, PERCENTAGE),
+]
+
+const match = (pattern: RegExp, value: string) => (value.length <= MAX_LENGTH ? pattern.exec(value) : null)
+
+/** Whether a colour that a site adds can have this name. */
+export const isColourName = (name: string) => COLOUR_NAME.test(name) && !/-(?:light|dark)$/.test(name)
 
 function isColour(value: string): boolean {
-  // The browser, where it can say, knows which words are colours and what a function may hold.
-  return COLOUR.test(value) && (globalThis.CSS?.supports?.('color', value) ?? true)
+  return NAMES.has(value) || [HEX, ...FUNCTIONS].some((form) => match(form, value))
 }
 
 function isShadow(value: string): boolean {
   if (value === 'none') return true
+  if (value.length > MAX_LENGTH) return false
   // The commas and spaces inside a colour function's brackets separate nothing here.
-  return value.split(/ *,(?![^()]*\)) */).every((layer) => {
-    const kinds = layer
-      .split(/ +(?![^()]*\))/)
-      .map((part) => (part === 'inset' ? 'i' : SHADOW_LENGTH.test(part) ? 'l' : isColour(part) ? 'c' : 'x'))
-      .join('')
-    return /^[ic]*l{2,4}[ic]*$/.test(kinds)
-  })
+  const layers = value.split(/ *,(?![^()]*\)) */)
+  return (
+    layers.length <= 4 &&
+    layers.every((layer) => {
+      const kinds = layer
+        .split(/ +(?![^()]*\))/)
+        .map((part) => (part === 'inset' ? 'i' : SHADOW_LENGTH.test(part) ? 'l' : isColour(part) ? 'c' : 'x'))
+        .join('')
+      return /^[ic]*l{2,4}[ic]*$/.test(kinds) && !/i.*i|c.*c/.test(kinds)
+    })
+  )
 }
 
 // White or near-black, whichever is easier to read on the colour. In the xyz space y is the relative luminance, and
@@ -52,9 +101,9 @@ export function previewProperties(values: Record<string, string>): Record<string
 
   /** The value as a length, times a factor. */
   function length(name: string, factor = 1): string | undefined {
-    const match = LENGTH.exec(values[name] ?? '')
+    const parts = match(LENGTH, values[name] ?? '')
     // Ten decimals, as Sass prints.
-    return match ? `${Number((Number(match[1]) * factor).toFixed(10))}${match[2]}` : undefined
+    return parts ? `${Number((Number(parts[1]) * factor).toFixed(10))}${parts[2]}` : undefined
   }
 
   function set(property: string, value: string | undefined) {
@@ -63,7 +112,7 @@ export function previewProperties(values: Record<string, string>): Record<string
 
   for (const [key, value] of Object.entries(values)) {
     const name = key.startsWith('color-') ? key.slice('color-'.length) : ''
-    if (!COLOUR_NAME.test(name) || !isColour(value)) continue
+    if (!isColourName(name) || !isColour(value)) continue
     properties[`--aq-color-${name}`] = value
     properties[`--aq-color-${name}-light`] = `color-mix(in srgb, ${value}, white 40%)`
     properties[`--aq-color-${name}-dark`] = `color-mix(in srgb, ${value}, black 30%)`
@@ -78,14 +127,14 @@ export function previewProperties(values: Record<string, string>): Record<string
 
   for (const [name, fallback] of [['font-text', 'system-sans'], ['font-heading', 'system-sans'], ['font-code', 'system-mono']]) {
     const font = values[name] ?? ''
-    if (FONT.test(font)) set(`--aq-${name}`, STACKS[font] ?? `"${font}", ${STACKS[fallback]}`)
+    if (match(FONT, font)) set(`--aq-${name}`, STACKS[font] ?? `"${font}", ${STACKS[fallback]}`)
   }
 
   set('--aq-font-size', length('font-size'))
   const scale = values['heading-scale'] ?? ''
   for (let level = 1; level <= 6; level++) {
     const name = `font-size-h${level}`
-    const derived = NUMBER.test(scale) ? length('font-size', Number(scale) ** Math.max(5 - level, 0)) : undefined
+    const derived = match(NUMBER, scale) ? length('font-size', Number(scale) ** Math.max(5 - level, 0)) : undefined
     set(`--aq-${name}`, values[name] ? length(name) : derived)
   }
 
@@ -98,6 +147,12 @@ export function previewProperties(values: Record<string, string>): Record<string
 /** A text as the inside of a CSS string. */
 const cssText = (text: string) => text.replace(/["\\\n\r\f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)
 
+/**
+ * Where the site is served from, which is empty unless it has a context path. The page of the screen is
+ * `<context path>/cms/admin/design`. The stylesheet says `../fonts/`, which would be relative to that page here.
+ */
+const siteRoot = () => location.pathname.slice(0, Math.max(location.pathname.indexOf('/cms/admin/'), 0))
+
 /** The `@font-face` rules that load the placed files of the fonts folder. */
 export function fontFaceRules(fonts: Font[]): string {
   return fonts
@@ -106,7 +161,7 @@ export function fontFaceRules(fonts: Font[]): string {
       font.faces
         .filter((face) => /^(?:[1-9]00|100 900)$/.test(face.weight) && /^(?:normal|italic)$/.test(face.style))
         .map((face) => {
-          const url = `/fonts/${face.file.split('/').map(encodeURIComponent).join('/')}`
+          const url = `${siteRoot()}/fonts/${face.file.split('/').map(encodeURIComponent).join('/')}`
           return (
             `@font-face { font-family: "${cssText(font.key)}"; font-style: ${face.style}; ` +
             `font-weight: ${face.weight}; font-display: swap; src: url("${cssText(url)}") format("woff2"); }`
