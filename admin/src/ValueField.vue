@@ -9,6 +9,8 @@ const props = defineProps<{
   definition: Pick<Definition, 'name' | 'label' | 'kind'>
   modelValue: string
   error?: string
+  /** What the colour picker says it picks, where the label alone does not tell; the label when it is left out. */
+  picks?: string
   /** What an empty optional value comes out as. */
   placeholder?: string
   /** The fonts to choose from, for a value of the kind font. */
@@ -51,7 +53,7 @@ const derived = computed(() => (props.placeholder !== undefined && !props.modelV
         v-if="definition.kind === 'colour'"
         type="color"
         class="picker"
-        :aria-label="`Pick ${definition.label}`"
+        :aria-label="`Pick ${picks ?? definition.label}`"
         :value="picked"
         @input="update(($event.target as HTMLInputElement).value)"
       />

@@ -24,6 +24,7 @@ const emit = defineEmits<{
       </UFormField>
       <ValueField
         :definition="{ name: `colors[${index}].value`, label: 'Value', kind: 'colour' }"
+        :picks="`the colour ${colour.name || index + 1}`"
         :model-value="colour.value"
         :error="errors[`colors[${index}].value`]"
         @update:model-value="emit('change', index, { value: $event })"
