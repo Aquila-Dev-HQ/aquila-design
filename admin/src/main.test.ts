@@ -9,7 +9,7 @@ it('registersOneScreenAtDesign', async () => {
 
   expect(registerScreen).toHaveBeenCalledTimes(1)
   const [screen] = registerScreen.mock.calls[0]
-  expect(screen).toMatchObject({ path: 'design', label: 'Design', icon: 'i-lucide-palette' })
+  expect(screen).toMatchObject({ path: 'design', label: 'Design', icon: 'i-lucide-pencil' })
   expect(screen.component.__name).toBe(DesignScreen.__name)
   expect(registerFieldEditor).not.toHaveBeenCalled()
 })

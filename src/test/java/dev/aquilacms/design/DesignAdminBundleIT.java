@@ -57,7 +57,7 @@ class DesignAdminBundleIT {
         HttpResponse<String> response = get(app, SCRIPT);
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.body()).contains("registerScreen", "i-lucide-palette", "/design");
+        assertThat(response.body()).contains("registerScreen", "i-lucide-pencil", "/design");
         // With Vue inside, the file would be many times this size and hold Vue's createApp.
         assertThat(response.body().length()).isLessThan(60_000);
         assertThat(response.body()).doesNotContain("createApp");

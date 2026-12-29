@@ -310,6 +310,65 @@ describe('DesignScreen', () => {
     expect(w.text()).not.toContain('faces[Odd/Odd.woff2]')
   })
 
+  it('aHalfPlacedFontFileStopsTheSave', async () => {
+    const message = 'Choose both a weight and a style, or neither.'
+    const w = await open(design({ fonts: folderFonts() }))
+    const odd = () => w.get('[data-file="Odd/Odd.woff2"]')
+    const inter = () => w.get('[data-file="Inter/Inter.woff2"]')
+    const messageAt = (file: Scope) => file.findAll('[data-test="error"]').map((e) => e.text())
+
+    await box(odd(), 'Weight').setValue('400')
+    await box(inter(), 'Style').setValue('italic')
+    await save(w)
+
+    expect(api.mock.calls.map(([method]) => method)).toEqual(['GET'])
+    expect(messageAt(odd())).toEqual([message])
+    expect(messageAt(inter())).toEqual([message])
+    expect(messageAt(w.get('[data-file="Inter/Inter-Bold.woff2"]'))).toEqual([])
+    expect(w.text()).toContain('Not saved')
+    expect(valueOf(w, 'Space')).toBe('8px')
+
+    await box(odd(), 'Style').setValue('normal')
+    expect(messageAt(odd())).toEqual([])
+    expect(messageAt(inter())).toEqual([message])
+    await box(inter(), 'Weight').setValue('300')
+    expect(w.text()).not.toContain('Not saved')
+    await save(w)
+
+    expect(sent().faces).toMatchObject({
+      'Odd/Odd.woff2': { weight: '400', style: 'normal' },
+      'Inter/Inter.woff2': { weight: '300', style: 'italic' },
+    })
+  })
+
+  it('aFailedCompileCanBeTriedAgain', async () => {
+    const w = await open()
+    const saved = () => design({ values: { ...defaultValues(), space: '10px' } })
+    await box(w, 'Space').setValue('10px')
+    api.mockResolvedValueOnce({ compiled: false, output: 'first failure' }).mockResolvedValueOnce(saved())
+    await save(w)
+
+    expect(w.text()).toContain('Saved, but the styles did not compile')
+    expect(w.text()).not.toContain('Unsaved changes')
+    expect(button(w, 'Save').attributes('disabled')).toBeUndefined()
+
+    // Neither an edit nor taking it back removes the message.
+    await box(w, 'Space').setValue('12px')
+    await button(w, 'Reset').trigger('click')
+    expect(w.get('[data-test="output"]').text()).toBe('first failure')
+    expect(button(w, 'Save').attributes('disabled')).toBeUndefined()
+
+    api.mockResolvedValueOnce({ compiled: true, output: '' }).mockResolvedValueOnce(saved())
+    await save(w)
+
+    const puts = api.mock.calls.filter(([method]) => method === 'PUT')
+    expect(puts).toHaveLength(2)
+    expect(puts[1][2]).toEqual(puts[0][2])
+    expect(w.text()).toContain('Saved and compiled')
+    expect(w.text()).not.toContain('did not compile')
+    expect(button(w, 'Save').attributes('disabled')).toBeDefined()
+  })
+
   it('aFamilyWithoutAFaceIsNotInTheDropDown', async () => {
     const w = await open(design({ fonts: folderFonts(), fontProblems: ['Legacy is not read.'] }))
 

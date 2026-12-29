@@ -3,4 +3,4 @@
 // switched on.
 import DesignScreen from './DesignScreen.vue'
 
-window.AquilaAdmin.registerScreen({ path: 'design', label: 'Design', icon: 'i-lucide-palette', component: DesignScreen })
+window.AquilaAdmin.registerScreen({ path: 'design', label: 'Design', icon: 'i-lucide-pencil', component: DesignScreen })

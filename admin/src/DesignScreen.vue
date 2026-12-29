@@ -32,6 +32,8 @@ const errors = ref<Record<string, string>>({})
 const outcome = ref<Outcome | null>(null)
 const loadFailure = ref('')
 const saving = ref(false)
+/** The values are saved but did not compile, so Save stays on offer: the cause is often outside the values. */
+const uncompiled = ref(false)
 let rows = 0
 
 const copy = (from: Form): Form => ({
@@ -78,7 +80,23 @@ function change(): Change {
   }
 }
 
+const HALF_PLACED = 'Choose both a weight and a style, or neither.'
+const halfPlaced = ({ weight, style }: Placement) => !weight !== !style
+
+function place(file: string, changed: Partial<Placement>) {
+  const face = Object.assign(form.value.faces[file], changed)
+  const key = `faces[${file}]`
+  if (errors.value[key] === HALF_PLACED && !halfPlaced(face)) delete errors.value[key]
+}
+
 async function save() {
+  // A half choice would not be sent, and reading the file back would drop it.
+  const half = Object.entries(form.value.faces).filter(([, face]) => halfPlaced(face))
+  if (half.length) {
+    errors.value = Object.fromEntries(half.map(([file]) => [`faces[${file}]`, HALF_PLACED]))
+    outcome.value = { kind: 'refused' }
+    return
+  }
   saving.value = true
   errors.value = {}
   outcome.value = null
@@ -86,6 +104,7 @@ async function save() {
     const result = await saveDesign(change())
     // The file is written, whether or not it compiled.
     loaded.value = copy(form.value)
+    uncompiled.value = !result.compiled
     outcome.value = result.compiled ? { kind: 'saved' } : { kind: 'uncompiled', output: result.output }
     // Read back: a file that was just placed is now a face, and its family can be chosen.
     await load()
@@ -108,7 +127,8 @@ async function save() {
 function reset() {
   form.value = copy(loaded.value)
   errors.value = {}
-  outcome.value = null
+  // That the saved values did not compile stays true, and stays shown.
+  if (outcome.value?.kind !== 'uncompiled') outcome.value = null
 }
 
 const groups = computed(() => {
@@ -207,7 +227,7 @@ const otherErrors = computed(() => {
             :faces="form.faces"
             :errors="errors"
             :problems="design.fontProblems"
-            @change="(file, changed) => Object.assign(form.faces[file], changed)"
+            @change="place"
           />
         </section>
       </fieldset>
@@ -219,7 +239,7 @@ const otherErrors = computed(() => {
         <div class="actions">
           <span v-if="dirty" class="unsaved">Unsaved changes</span>
           <UButton label="Reset" color="neutral" variant="outline" :disabled="saving || !dirty" @click="reset" />
-          <UButton label="Save" :loading="saving" :disabled="saving || !dirty" @click="save" />
+          <UButton label="Save" :loading="saving" :disabled="saving || (!dirty && !uncompiled)" @click="save" />
         </div>
 
         <p role="status">
@@ -230,7 +250,7 @@ const otherErrors = computed(() => {
           <UAlert color="error" variant="subtle" title="Saved, but the styles did not compile" />
           <pre data-test="output">{{ outcome.output }}</pre>
         </template>
-        <UAlert v-if="outcome?.kind === 'refused'" color="error" variant="subtle" title="Not saved: see the messages at the fields." />
+        <UAlert v-if="outcome?.kind === 'refused' && Object.keys(errors).length" color="error" variant="subtle" title="Not saved: see the messages at the fields." />
         <ul v-if="otherErrors.length" class="other">
           <li v-for="[key, message] in otherErrors" :key="key">{{ key }}: {{ message }}</li>
         </ul>
