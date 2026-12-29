@@ -6,11 +6,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 class DesignValuesTest {
@@ -19,34 +19,112 @@ class DesignValuesTest {
 
     @Test
     void theDefaultsAreValid() {
-        assertThat(DesignValues.DEFINITIONS).hasSize(21);
+        assertThat(DesignValues.DEFINITIONS).hasSize(29);
         assertThat(DesignValues.validate(DesignValues.defaults(), FONTS)).isEmpty();
     }
 
     @Test
-    @Disabled("the values are being widened")
     void defaultsEqualTheSassDefaults() throws IOException {
         String tokens;
         try (InputStream in = getClass().getResourceAsStream("/META-INF/aquila-sass/aquila/design/_tokens.scss")) {
             tokens = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
         Map<String, String> sass = new LinkedHashMap<>();
-        Matcher line = Pattern.compile("(?m)^\\$([a-z-]+): (.+) !default;$").matcher(tokens);
+        Matcher line = Pattern.compile("(?m)^\\$([a-z0-9-]+): (.+) !default;$").matcher(tokens);
         while (line.find()) {
-            sass.put(line.group(1), line.group(2).replace("'", ""));
+            // null marks a value that is only derived; quotes are Sass's way of writing a text.
+            sass.put(line.group(1), line.group(2).equals("null") ? "" : line.group(2).replace("'", ""));
         }
+        sass.remove("colors");
         sass.remove("font-families");
 
         assertThat(DesignValues.defaults()).containsExactlyEntriesOf(sass);
     }
 
     @Test
-    void refusesANamedColour() {
-        assertThat(problemsWith("color-primary", "red")).containsOnlyKeys("color-primary");
-        assertThat(problemsWith("color-primary", "#12")).containsOnlyKeys("color-primary");
-        assertThat(problemsWith("color-primary", "#fff); @import 'x'; (")).containsOnlyKeys("color-primary");
-        assertThat(problemsWith("color-primary", "#fff\n")).containsOnlyKeys("color-primary");
+    void acceptsAColourName() {
+        assertThat(ColourForm.NAMES).hasSize(148);
+        ColourForm.NAMES.forEach(name -> assertThat(problemsWith("color-primary", name)).as(name).isEmpty());
+    }
+
+    @Test
+    void refusesAnUnknownColourName() {
+        for (String value : new String[] {"reddish", "Red", "transparent", "currentcolor", "#12", "#12345",
+                "#1234567", "#fff); @import 'x'; (", "#fff\n", " red", ""}) {
+            assertThat(problemsWith("color-primary", value)).as(value).containsOnlyKeys("color-primary");
+        }
         assertThat(problemsWith("color-primary", "#ABC")).isEmpty();
+    }
+
+    @Test
+    void acceptsEveryColourForm() {
+        for (String value : new String[] {"#abcd", "#2f5d8acc", "rgb(47 93 138)", "rgb(47, 93, 138)",
+                "rgba(47, 93, 138, 0.5)", "hsl(210 50% 36% / 0.5)", "hwb(210 18% 46%)", "lab(38% -3 -30)",
+                "lch(38% 30 264)", "oklab(0.46 -0.03 -0.09)", "oklch(46% 0.09 250deg)"}) {
+            assertThat(problemsWith("color-primary", value)).as(value).isEmpty();
+        }
+    }
+
+    @Test
+    void refusesAColourThatIsAnExpression() {
+        for (String value : new String[] {"color-mix(in srgb, red, blue)", "var(--x)", "rgb(0 0 0 / calc(1))",
+                "rgb(from red r g b)", "rgb(0 0 0); x", "rgb(0 0 0)) ; @import 'x'; (", "hsl(0 0% 0%",
+                "rgb(0 0 none)", "rgb(0 0)", "rgb(0 0 0 0)", "rgb(0, 0 0)", "lab(1, 2, 3)", "rgb(0 0 0)\n",
+                "rgb(0\n0 0)"}) {
+            assertThat(problemsWith("color-primary", value)).as(value).containsOnlyKeys("color-primary");
+        }
+    }
+
+    @Test
+    void anOptionalValueMayBeEmpty() {
+        List<ValueDefinition> optional = DesignValues.DEFINITIONS.stream().filter(ValueDefinition::optional).toList();
+        assertThat(optional).extracting(ValueDefinition::name).containsExactly("radius-small", "radius-large",
+                "font-size-h1", "font-size-h2", "font-size-h3", "font-size-h4", "font-size-h5", "font-size-h6");
+        assertThat(optional).extracting(ValueDefinition::defaultValue).containsOnly("");
+        Map<String, String> values = DesignValues.defaults();
+        optional.forEach(definition -> values.remove(definition.name()));
+        assertThat(DesignValues.validate(values, FONTS)).isEmpty();
+        assertThat(problemsWith("radius-small", "3px")).isEmpty();
+        assertThat(problemsWith("radius-small", "3")).containsOnlyKeys("radius-small");
+        assertThat(problemsWith("radius", "")).containsOnlyKeys("radius");
+    }
+
+    @Test
+    void acceptsAShadowOfTwoLayers() {
+        for (String value : new String[] {"none", "0 1px 3px rgb(0 0 0 / 0.12), 0 4px 8px -2px #0003",
+                "inset 0 0 0 1px red", "rgba(0, 0, 0, 0.5) 0 1px,0 0 .5rem 2em inset"}) {
+            assertThat(problemsWith("shadow", value)).as(value).isEmpty();
+        }
+    }
+
+    @Test
+    void refusesAShadowThatCouldCloseTheString() {
+        for (String value : new String[] {"0 0 1px red'", "0 0 1px \"red\"", "0 0 1px \\", "0 0 1px; x",
+                "0 0 #{1}px", "0 0 1px\n", "0 0 1px rgb(0 0 0)) x", "soft", "", "0", "0 0 0 0 0", "0 0 red blue",
+                "0 red 0", "inset 0 0 inset", "none, 0 0", "0 0,", "0 0, ", "0 0, 0 0, 0 0, 0 0, 0 0", "0 0 1%",
+                "0 0 var(--x)"}) {
+            assertThat(problemsWith("shadow", value)).as(value).containsOnlyKeys("shadow");
+        }
+    }
+
+    @Test
+    void validatesASitesColours() {
+        assertThat(DesignValues.validateColours(List.of(new NamedColour("accent", "#e07a1f"),
+                new NamedColour("brand-2", "oklch(25% 0.08 260)")))).isEmpty();
+        assertThat(DesignValues.validateColours(List.of(
+                new NamedColour("primary", "#000"),
+                new NamedColour("accent-light", "#000"),
+                new NamedColour("accent-dark", "#000"),
+                new NamedColour("tan", "tan"),
+                new NamedColour("tan", "#000"),
+                new NamedColour("Accent", "#000"),
+                new NamedColour("a'b", "#000"),
+                new NamedColour("a".repeat(41), "#000"),
+                new NamedColour("good", "darken(#000, 5%)"),
+                new NamedColour(null, null))))
+                .containsOnlyKeys("colors[0].name", "colors[1].name", "colors[2].name", "colors[4].name",
+                        "colors[5].name", "colors[6].name", "colors[7].name", "colors[8].value", "colors[9].name",
+                        "colors[9].value");
     }
 
     @Test

@@ -60,6 +60,11 @@ class DesignSassTest {
                 "padding: 16px");
     }
 
+    @Test
+    void theWrittenFileCompiles() {
+        assertThat(css("written")).contains("--aq-color-brand-navy: oklch(");
+    }
+
     private static String css(String name) {
         try {
             return Files.readString(Path.of("target", "test-css", name + ".css"));

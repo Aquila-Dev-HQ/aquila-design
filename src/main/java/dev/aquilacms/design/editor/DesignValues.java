@@ -1,11 +1,14 @@
 package dev.aquilacms.design.editor;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /** The values a site can set, their defaults and what makes a set of them valid. */
 public final class DesignValues {
@@ -22,28 +25,52 @@ public final class DesignValues {
             colour("color-error", "Error", "#b3261e"),
             length("space", "spacing", "Space", "8px"),
             length("radius", "radius", "Radius", "4px"),
+            optionalLength("radius-small", "radius", "Small radius"),
+            optionalLength("radius-large", "radius", "Large radius"),
             font("font-text", "Text font", "system-sans"),
             font("font-heading", "Heading font", "system-sans"),
             font("font-code", "Code font", "system-mono"),
             length("font-size", "typography", "Font size", "16px"),
-            new ValueDefinition("heading-scale", "typography", "Heading scale", ValueKind.NUMBER, "1.25", List.of()),
+            new ValueDefinition("heading-scale", "typography", "Heading scale", ValueKind.NUMBER, "1.25", false),
+            optionalLength("font-size-h1", "typography", "Heading 1 size"),
+            optionalLength("font-size-h2", "typography", "Heading 2 size"),
+            optionalLength("font-size-h3", "typography", "Heading 3 size"),
+            optionalLength("font-size-h4", "typography", "Heading 4 size"),
+            optionalLength("font-size-h5", "typography", "Heading 5 size"),
+            optionalLength("font-size-h6", "typography", "Heading 6 size"),
             length("content-width", "layout", "Content width", "72rem"),
             length("breakpoint-small", "layout", "Small breakpoint", "36rem"),
             length("breakpoint-medium", "layout", "Medium breakpoint", "48rem"),
             length("breakpoint-large", "layout", "Large breakpoint", "64rem"),
             length("breakpoint-xlarge", "layout", "Extra large breakpoint", "80rem"),
-            new ValueDefinition("shadow", "shadows", "Shadow", ValueKind.CHOICE, "soft",
-                    List.of("none", "soft", "strong")));
+            new ValueDefinition("shadow", "shadows", "Shadow", ValueKind.SHADOW, "0 1px 3px rgb(0 0 0 / 0.12)",
+                    false));
 
     private static final List<String> BREAKPOINTS =
             List.of("breakpoint-small", "breakpoint-medium", "breakpoint-large", "breakpoint-xlarge");
 
-    // Each is matched against the whole value. Nothing they accept can end the statement a value is written into.
-    private static final Pattern COLOUR = Pattern.compile("#(?:[0-9a-fA-F]{3}){1,2}");
+    private static final Set<String> BUILT_IN_COLOURS = DEFINITIONS.stream()
+            .filter(definition -> definition.kind() == ValueKind.COLOUR)
+            .map(definition -> definition.name().substring("color-".length()))
+            .collect(Collectors.toUnmodifiableSet());
+
+    // Each is matched against the whole value. Nothing they, or ColourForm, accept can end the statement a value is
+    // written into.
     private static final Pattern LENGTH = Pattern.compile("([0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(px|rem)");
     private static final Pattern NUMBER = Pattern.compile("[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+");
     // A font is written inside single quotes: no quote, backslash, line break or # (which starts interpolation).
     private static final Pattern FONT = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} _.-]*");
+
+    private static final Pattern COLOUR_NAME = Pattern.compile("[a-z][a-z0-9-]{0,39}");
+    // A shadow is written inside single quotes; its layers hold only what SHADOW_LENGTH, "inset" and ColourForm accept.
+    private static final Pattern SHADOW_LENGTH =
+            Pattern.compile("0|[+-]?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:px|rem|em)");
+
+    private static final Pattern SHADOW_LAYERS = Pattern.compile(" *,(?![^()]*\\)) *");
+    private static final Pattern SHADOW_PARTS = Pattern.compile(" +(?![^()]*\\))");
+    private static final Pattern SHADOW_ORDER = Pattern.compile("[ic]*l{2,4}[ic]*");
+    private static final String COLOUR_PROBLEM =
+            "must be a colour: # and hex digits, a CSS colour name, or a function such as rgb() or oklch()";
 
     private DesignValues() {
     }
@@ -56,9 +83,9 @@ public final class DesignValues {
     }
 
     /**
-     * Checks a complete set of values.
+     * Checks a set of values.
      *
-     * @param values   all the values, by name
+     * @param values   the values, by name; every one must be there, except that an optional one may be absent or empty
      * @param fontKeys the fonts that may be chosen
      * @return what is wrong, by name; empty when the values are valid
      */
@@ -82,6 +109,40 @@ public final class DesignValues {
     }
 
     /**
+     * Checks the colours a site adds to the built-in ones.
+     *
+     * @return what is wrong, by {@code colors[<index>].name} and {@code colors[<index>].value}; empty when they are valid
+     */
+    public static Map<String, String> validateColours(List<NamedColour> colours) {
+        Map<String, String> problems = new LinkedHashMap<>();
+        Set<String> names = new HashSet<>();
+        for (int i = 0; i < colours.size(); i++) {
+            NamedColour colour = colours.get(i);
+            String nameProblem = nameProblem(colour.name());
+            if (nameProblem == null && !names.add(colour.name())) {
+                nameProblem = "is the name of another colour";
+            }
+            if (nameProblem != null) {
+                problems.put("colors[" + i + "].name", nameProblem);
+            }
+            if (colour.value() == null || !ColourForm.matches(colour.value())) {
+                problems.put("colors[" + i + "].value", COLOUR_PROBLEM);
+            }
+        }
+        return problems;
+    }
+
+    private static String nameProblem(String name) {
+        if (name == null || !COLOUR_NAME.matcher(name).matches()) {
+            return "must be a lower-case letter followed by at most 39 lower-case letters, digits or hyphens";
+        }
+        if (name.endsWith("-light") || name.endsWith("-dark")) {
+            return "must not end in -light or -dark, which name a colour's shades";
+        }
+        return BUILT_IN_COLOURS.contains(name) ? "is the name of a built-in colour" : null;
+    }
+
+    /**
      * What is wrong with the names and with how each value is written, leaving aside ranges, which fonts exist and how
      * values relate to each other.
      */
@@ -89,6 +150,9 @@ public final class DesignValues {
         Map<String, String> problems = new LinkedHashMap<>();
         for (ValueDefinition definition : DEFINITIONS) {
             String value = values.get(definition.name());
+            if (definition.optional() && (value == null || value.isEmpty())) {
+                continue;
+            }
             String problem = value == null ? "is missing" : formProblem(definition, value);
             if (problem != null) {
                 problems.put(definition.name(), problem);
@@ -103,13 +167,42 @@ public final class DesignValues {
     /** What is wrong with how the value is written, or null. */
     static String formProblem(ValueDefinition definition, String value) {
         return switch (definition.kind()) {
-            case COLOUR -> COLOUR.matcher(value).matches() ? null : "must be # and 3 or 6 hex digits";
+            case COLOUR -> ColourForm.matches(value) ? null : COLOUR_PROBLEM;
             case LENGTH -> LENGTH.matcher(value).matches() ? null : "must be a number followed by px or rem";
             case NUMBER -> NUMBER.matcher(value).matches() ? null : "must be a number without a unit";
             case FONT -> FONT.matcher(value).matches() ? null : "must be the name of a font";
-            case CHOICE -> definition.choices().contains(value) ? null
-                    : "must be one of " + String.join(", ", definition.choices());
+            case SHADOW -> isShadow(value) ? null
+                    : "must be none, or up to four box shadows separated by commas";
         };
+    }
+
+    /** Whether the text is {@code none} or one to four box shadows. */
+    private static boolean isShadow(String text) {
+        if (text.equals("none")) {
+            return true;
+        }
+        // The commas and spaces inside a colour function's brackets separate nothing here.
+        // The limit of -1 keeps an empty layer after a last comma, so that it is refused.
+        String[] layers = SHADOW_LAYERS.split(text, -1);
+        return layers.length <= 4 && Arrays.stream(layers).allMatch(DesignValues::isShadowLayer);
+    }
+
+    /** Two to four lengths next to each other, with at most one {@code inset} and one colour before or after them. */
+    private static boolean isShadowLayer(String layer) {
+        StringBuilder kinds = new StringBuilder();
+        for (String part : SHADOW_PARTS.split(layer, -1)) {
+            if (part.equals("inset")) {
+                kinds.append('i');
+            } else if (SHADOW_LENGTH.matcher(part).matches()) {
+                kinds.append('l');
+            } else if (ColourForm.matches(part)) {
+                kinds.append('c');
+            } else {
+                return false;
+            }
+        }
+        return SHADOW_ORDER.matcher(kinds).matches()
+                && kinds.indexOf("i") == kinds.lastIndexOf("i") && kinds.indexOf("c") == kinds.lastIndexOf("c");
     }
 
     private static boolean between1And2(String number) {
@@ -142,14 +235,18 @@ public final class DesignValues {
     }
 
     private static ValueDefinition colour(String name, String label, String defaultValue) {
-        return new ValueDefinition(name, "colours", label, ValueKind.COLOUR, defaultValue, List.of());
+        return new ValueDefinition(name, "colours", label, ValueKind.COLOUR, defaultValue, false);
     }
 
     private static ValueDefinition length(String name, String group, String label, String defaultValue) {
-        return new ValueDefinition(name, group, label, ValueKind.LENGTH, defaultValue, List.of());
+        return new ValueDefinition(name, group, label, ValueKind.LENGTH, defaultValue, false);
+    }
+
+    private static ValueDefinition optionalLength(String name, String group, String label) {
+        return new ValueDefinition(name, group, label, ValueKind.LENGTH, "", true);
     }
 
     private static ValueDefinition font(String name, String label, String defaultValue) {
-        return new ValueDefinition(name, "typography", label, ValueKind.FONT, defaultValue, List.of());
+        return new ValueDefinition(name, "typography", label, ValueKind.FONT, defaultValue, false);
     }
 }
