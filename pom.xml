@@ -10,13 +10,13 @@
   <parent>
     <groupId>dev.aquila-cms</groupId>
     <artifactId>aquila-cms-parent</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0-SNAPSHOT</version>
     <relativePath/>
   </parent>
 
   <artifactId>aquila-design</artifactId>
   <!-- This module's own version; it need not match the platform's. -->
-  <version>0.1.0</version>
+  <version>0.2.0-SNAPSHOT</version>
   <packaging>jar</packaging>
   <name>Aquila design system</name>
   <description>Design values for a site built on Aquila CMS, in Sass: colors, spacing, radius, typography, layout and shadows.</description>
@@ -42,7 +42,7 @@
 
   <properties>
     <!-- The Aquila platform version this module is built and tested against. -->
-    <aquila.version>0.1.0</aquila.version>
+    <aquila.version>0.2.0-SNAPSHOT</aquila.version>
   </properties>
 
   <dependencies>
