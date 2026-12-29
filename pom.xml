@@ -19,7 +19,7 @@
   <version>0.1.0-SNAPSHOT</version>
   <packaging>jar</packaging>
   <name>Aquila design system</name>
-  <description>Design values for a site built on Aquila CMS, in Sass: colours, spacing, radius, typography, layout and shadows.</description>
+  <description>Design values for a site built on Aquila CMS, in Sass: colors, spacing, radius, typography, layout and shadows.</description>
   <url>https://github.com/Aquila-Dev-HQ/aquila-design</url>
   <licenses>
     <license>
