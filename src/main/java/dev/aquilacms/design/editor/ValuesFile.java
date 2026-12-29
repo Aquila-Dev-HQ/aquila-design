@@ -235,8 +235,17 @@ public final class ValuesFile {
                 }
             } else if (!name.equals(FONT_FAMILIES)) {
                 problems.add("$" + name + " is not a value of the design system.");
+            } else if (!isBracketed(written)) {
+                // What is in the brackets is not read; anything after them would be lost unseen.
+                problems.add("$" + name + " must be one list in brackets, followed by a comma or the end of the"
+                        + " list, not: " + written);
             }
         }
+    }
+
+    /** Whether the text is one pair of round brackets and what is in them. */
+    private static boolean isBracketed(String written) {
+        return written.startsWith("(") && split(written, 1, new ArrayList<>()) == written.length();
     }
 
     /**

@@ -117,6 +117,21 @@ class ValuesFileTest {
                 .containsExactlyEntriesOf(DesignValues.defaults());
     }
 
+    @Test
+    void aMissingCommaAfterTheFontFamiliesIsReported() throws IOException {
+        for (String after : new String[] {
+                "\n  $color-primary: #b3261e",
+                "\n  $color-brand: #123456",
+                "\n<<<<<<< HEAD\n  $color-primary: #000\n=======\n  $color-primary: #111\n>>>>>>> b",
+                "; $color-brand: #123456",
+                "\n  $color-brand: (#123456)"}) {
+            String content = "@forward 'aquila/design/tokens' with (\n  $font-families: ()" + after + "\n);\n";
+
+            assertThat(unreadable(read(content)).problems()).as(content).isNotEmpty()
+                    .first().asString().contains("$font-families");
+        }
+    }
+
     private ValuesFile file() {
         return new ValuesFile(folder.resolve("_values.scss"));
     }
