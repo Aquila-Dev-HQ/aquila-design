@@ -83,10 +83,20 @@ function change(): Change {
 const HALF_PLACED = 'Choose both a weight and a style, or neither.'
 const halfPlaced = ({ weight, style }: Placement) => !weight !== !style
 
+// A message is about what was sent, so it goes when its field is changed.
+function setValue(name: string, value: string) {
+  if (form.value.values[name] !== value) delete errors.value[name]
+  form.value.values[name] = value
+}
+function changeColour(index: number, changed: { name?: string; value?: string }) {
+  for (const part of Object.keys(changed)) delete errors.value[`colors[${index}].${part}`]
+  Object.assign(form.value.colors[index], changed)
+}
 function place(file: string, changed: Partial<Placement>) {
   const face = Object.assign(form.value.faces[file], changed)
   const key = `faces[${file}]`
-  if (errors.value[key] === HALF_PLACED && !halfPlaced(face)) delete errors.value[key]
+  // A half-placed file keeps the message about that until it has both.
+  if (errors.value[key] !== HALF_PLACED || !halfPlaced(face)) delete errors.value[key]
 }
 
 async function save() {
@@ -207,7 +217,8 @@ const otherErrors = computed(() => {
           <ValueField
             v-for="definition in group.definitions"
             :key="definition.name"
-            v-model="form.values[definition.name]"
+            :model-value="form.values[definition.name]"
+            @update:model-value="setValue(definition.name, $event)"
             :definition="definition"
             :error="errors[definition.name]"
             :placeholder="definition.optional ? (derived[`--aq-${definition.name}`] ?? '') : undefined"
@@ -217,7 +228,7 @@ const otherErrors = computed(() => {
             v-if="group.name === 'colours'"
             :colours="form.colors"
             :errors="errors"
-            @change="(index, changed) => Object.assign(form.colors[index], changed)"
+            @change="changeColour"
             @add="addColour"
             @remove="removeColour"
           />

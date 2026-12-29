@@ -369,6 +369,45 @@ describe('DesignScreen', () => {
     expect(button(w, 'Save').attributes('disabled')).toBeDefined()
   })
 
+  it('aCorrectedFieldLosesItsMessage', async () => {
+    const colors = [{ name: 'one', value: '#111111' }, { name: 'two', value: '#222222' }]
+    const w = await open(
+      design({ colors, fonts: folderFonts() }),
+      refusal(422, {
+        space: 'space is wrong', radius: 'radius is wrong',
+        'colors[0].name': 'first name is wrong', 'colors[0].value': 'first value is wrong',
+        'colors[1].value': 'second value is wrong',
+        'faces[Odd/Odd.woff2]': 'odd is wrong', 'faces[Inter/Inter-Bold.woff2]': 'bold is wrong',
+        colour: 'belongs to no field',
+      }),
+    )
+    const odd = () => w.get('[data-file="Odd/Odd.woff2"]')
+    await box(odd(), 'Weight').setValue('400')
+    await box(odd(), 'Style').setValue('normal')
+    await save(w)
+    const messages = () => w.findAll('[data-test="error"]').map((e) => e.text()).sort()
+    const all = messages()
+    expect(all).toHaveLength(7)
+    const without = (...gone: string[]) => all.filter((message) => !gone.includes(message))
+
+    await box(w, 'Space').setValue('10px')
+    expect(messages()).toEqual(without('space is wrong'))
+
+    const first = () => w.findAll('[data-test="colour"]')[0]
+    await box(first(), 'Value').setValue('#333333')
+    expect(messages()).toEqual(without('space is wrong', 'first value is wrong'))
+    await box(first(), 'Name').setValue('uno')
+    expect(messages()).toEqual(without('space is wrong', 'first value is wrong', 'first name is wrong'))
+
+    await box(odd(), 'Style').setValue('italic')
+    expect(messages()).toEqual(['bold is wrong', 'radius is wrong', 'second value is wrong'])
+    await box(w.get('[data-file="Inter/Inter-Bold.woff2"]'), 'Weight').setValue('800')
+    expect(messages()).toEqual(['radius is wrong', 'second value is wrong'])
+
+    expect(w.text()).toContain('colour: belongs to no field')
+    expect(w.text()).toContain('Not saved')
+  })
+
   it('aFamilyWithoutAFaceIsNotInTheDropDown', async () => {
     const w = await open(design({ fonts: folderFonts(), fontProblems: ['Legacy is not read.'] }))
 
