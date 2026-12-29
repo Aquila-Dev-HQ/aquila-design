@@ -7,6 +7,7 @@
 @use 'sass:list';
 @use 'sass:map';
 @use 'sass:math';
+@use 'sass:string';
 
 // Colours
 $color-primary: #2f5d8a !default;
@@ -41,6 +42,13 @@ $breakpoint-xlarge: 80rem !default;
 // Shadows: none, soft or strong
 $shadow: soft !default;
 
+// The stacks of fonts a reader's device already has, so nothing is downloaded. Unquoted, so that they print as written.
+$_font-stacks: (
+  'system-sans': string.unquote('system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'),
+  'system-serif': string.unquote('Georgia, "Times New Roman", serif'),
+  'system-mono': string.unquote('ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'),
+);
+
 @function space($steps) {
   @return $space * $steps;
 }
@@ -66,6 +74,18 @@ $shadow: soft !default;
 // The size of an h1 to h6. From h5 down, headings are the size of the text.
 @function heading-size($level) {
   @return $font-size * math.pow($heading-scale, math.max(5 - $level, 0));
+}
+
+// The value of font-family for a font: a built-in stack, or a declared family followed by the built-in fallback stack.
+@function font-stack($key, $fallback) {
+  $name: '#{$key}';
+  @if map.has-key($_font-stacks, $name) {
+    @return map.get($_font-stacks, $name);
+  }
+  @if map.has-key($font-families, $name) {
+    @return string.unquote('"#{$name}", #{map.get($_font-stacks, $fallback)}');
+  }
+  @error "The font '#{$name}' is chosen but not declared. Open the Design screen and save, or put its files in src/main/resources/static/fonts/#{$name}/.";
 }
 
 // Styles for screens at least as wide as the named breakpoint: small, medium, large or xlarge.

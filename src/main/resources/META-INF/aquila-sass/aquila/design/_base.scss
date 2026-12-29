@@ -1,0 +1,58 @@
+// A small reset, and defaults for plain elements. No class names: a site's own components stay as they are.
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--aq-font-text);
+  font-size: var(--aq-font-size);
+  line-height: 1.5;
+  color: var(--aq-color-text);
+  background-color: var(--aq-color-background);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--aq-font-heading);
+  line-height: 1.2;
+}
+
+@for $level from 1 through 6 {
+  h#{$level} {
+    font-size: var(--aq-font-size-h#{$level});
+  }
+}
+
+a {
+  color: var(--aq-color-primary);
+
+  &:hover {
+    color: var(--aq-color-primary-dark);
+  }
+}
+
+code,
+pre {
+  font-family: var(--aq-font-code);
+}
+
+pre {
+  padding: var(--aq-space-2);
+  border: 1px solid var(--aq-color-border);
+  border-radius: var(--aq-radius);
+}
+
+:focus-visible {
+  outline: 2px solid var(--aq-color-primary);
+}
+
+img {
+  max-width: 100%;
+}

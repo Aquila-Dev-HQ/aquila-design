@@ -1,0 +1,12 @@
+@use 'aquila/design' with (
+  $font-text: 'Inter',
+  $font-families: (
+    'Inter': (
+      (weight: 400, style: normal, file: 'Inter/400.woff2'),
+      (weight: 700, style: italic, file: 'Inter/700italic.woff2'),
+    ),
+    'Lora': (
+      (weight: 400, style: normal, file: 'Lora/400.woff2'),
+    ),
+  )
+);

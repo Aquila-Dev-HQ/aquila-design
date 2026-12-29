@@ -1,0 +1,27 @@
+// Loads the files of the declared families in use; the other declared families are not downloaded by anyone.
+@use 'sass:list';
+@use 'sass:map';
+@use 'tokens' as *;
+
+$_loaded: ();
+
+@each $key in ($font-text, $font-heading, $font-code) {
+  // Stops the build for a font that is neither built in nor declared.
+  $checked: font-stack($key, 'system-sans');
+  $family: '#{$key}';
+
+  @if map.has-key($font-families, $family) and not list.index($_loaded, $family) {
+    $_loaded: list.append($_loaded, $family);
+
+    @each $face in map.get($font-families, $family) {
+      @font-face {
+        font-family: $family;
+        font-style: #{map.get($face, 'style')};
+        font-weight: #{map.get($face, 'weight')};
+        font-display: swap;
+        // Relative to the stylesheet in /css/, so that it also works under a context path.
+        src: url('../fonts/#{map.get($face, 'file')}') format('woff2');
+      }
+    }
+  }
+}

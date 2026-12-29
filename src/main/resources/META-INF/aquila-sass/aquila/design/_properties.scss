@@ -39,6 +39,9 @@ $_shadows: (
   --aq-radius-small: #{math.div($radius, 2)};
   --aq-radius: #{$radius};
   --aq-radius-large: #{$radius * 2};
+  --aq-font-text: #{font-stack($font-text, 'system-sans')};
+  --aq-font-heading: #{font-stack($font-heading, 'system-sans')};
+  --aq-font-code: #{font-stack($font-code, 'system-mono')};
   --aq-font-size: #{$font-size};
   @for $level from 1 through 6 {
     --aq-font-size-h#{$level}: #{heading-size($level)};

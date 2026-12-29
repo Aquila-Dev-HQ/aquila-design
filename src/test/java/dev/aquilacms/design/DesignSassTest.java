@@ -31,6 +31,20 @@ class DesignSassTest {
         assertThat(css("tokens-only")).isBlank();
     }
 
+    @Test
+    void onlyTheFamiliesInUseAreLoaded() {
+        String css = css("fonts");
+        assertThat(css).contains("--aq-font-text: \"Inter\", system-ui",
+                "src: url(\"../fonts/Inter/400.woff2\") format(\"woff2\");",
+                "font-style: italic;", "font-display: swap;").doesNotContain("Lora");
+        assertThat(css.split("@font-face", -1)).hasSize(3);
+    }
+
+    @Test
+    void textAndHeadingsHaveBaseStyles() {
+        assertThat(css("defaults")).contains("body {", "h1 {").doesNotContain("@font-face");
+    }
+
     private static String css(String name) {
         try {
             return Files.readString(Path.of("target", "test-css", name + ".css"));
