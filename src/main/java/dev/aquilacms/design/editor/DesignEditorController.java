@@ -21,7 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
 /**
- * What the Design screen reads and saves. A save writes the site's values file, and nothing else, and compiles it. It
+ * What the Design screen reads and saves. A save writes the site's values file, and nothing else, and compiles it; one
+ * save runs at a time, so that two builds never work in the site's folder at once. It
  * needs a logged-in admin and the CSRF token without saying so here: the CMS's security chain covers every URL under
  * /cms.
  */
@@ -63,6 +64,8 @@ public class DesignEditorController {
     private final ValuesFile valuesFile;
     private final FontFolder fontFolder;
     private final SassCompiler compiler;
+    // Held for a whole save, from reading the file to the end of the build. A read does not take it.
+    private final Object saving = new Object();
 
     public DesignEditorController(SiteSource site, ValuesFile valuesFile, FontFolder fontFolder,
             SassCompiler compiler) {
@@ -106,6 +109,12 @@ public class DesignEditorController {
     // wrong shape would be refused without saying where.
     @PutMapping
     ResponseEntity<Object> save(@RequestBody JsonNode body) {
+        synchronized (saving) {
+            return saveNow(body);
+        }
+    }
+
+    private ResponseEntity<Object> saveNow(JsonNode body) {
         Reading reading = valuesFile.read();
         if (reading instanceof Unreadable unreadable) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(new Conflict(unreadable.problems()));
@@ -119,7 +128,7 @@ public class DesignEditorController {
         Map<String, FontFace> faces = body.has("faces") ? requestedFaces(body.get("faces"), errors) : Map.of();
         List<FontFamily> families = fontFolder.families(placements(onDisk.faces(), faces));
 
-        checkFaces(faces, families, errors);
+        checkFaces(faces, onDisk.faces(), families, errors);
         Set<String> fontKeys = new HashSet<>(FontFolder.BUILT_IN_FONTS.keySet());
         families.stream().filter(family -> !family.faces().isEmpty()).forEach(family -> fontKeys.add(family.name()));
         if (body.path("values").isObject()) {
@@ -180,7 +189,8 @@ public class DesignEditorController {
 
     /**
      * The weight and style each file is to have: what the request says, and for the other files what the values file
-     * says, unless the request gives that weight and style of the family to another file.
+     * says, unless the request gives that weight and style of the family to another file. A file's face that was chosen
+     * by hand is not given up that way: {@link #checkFaces} refuses such a request.
      */
     private static Map<String, FontFace> placements(List<FontFace> onDisk, Map<String, FontFace> requested) {
         Map<String, FontFace> wellFormed = requested.entrySet().stream()
@@ -194,16 +204,22 @@ public class DesignEditorController {
     }
 
     /**
-     * Refuses a face for what is not a font file of the folder, one that is not a weight and a style, and a second one
-     * with the same weight and style in a family. The files are only compared with those found, never opened.
+     * Refuses a face for what is not a font file of the folder, one that is not a weight and a style, a second one with
+     * the same weight and style in a family, and one that would take the weight and style from a file placed by hand
+     * that the request says nothing about. The files are only compared with those found, never opened.
      */
-    private static void checkFaces(Map<String, FontFace> requested, List<FontFamily> families,
+    private static void checkFaces(Map<String, FontFace> requested, List<FontFace> onDisk, List<FontFamily> families,
             Map<String, String> errors) {
         Set<String> found = new HashSet<>();
         for (FontFamily family : families) {
             family.faces().forEach(face -> found.add(face.file()));
             found.addAll(family.unplaced());
         }
+        Map<String, String> byHand = new HashMap<>();
+        onDisk.stream()
+                .filter(face -> found.contains(face.file()) && !requested.containsKey(face.file()))
+                .filter(face -> !isFromName(face))
+                .forEach(face -> byHand.put(slot(face), face.file()));
         Map<String, String> used = new HashMap<>();
         requested.forEach((file, face) -> {
             String key = "faces[" + file + "]";
@@ -215,9 +231,20 @@ public class DesignEditorController {
                 String other = used.putIfAbsent(slot(face), file);
                 if (other != null) {
                     errors.put(key, "has the same weight and style as " + other);
+                } else if (byHand.containsKey(slot(face))) {
+                    errors.put(key, "has the weight and style that " + byHand.get(slot(face))
+                            + " was given by hand; give that file others in the same save");
                 }
             }
         });
+    }
+
+    /** Whether the face is only what the file's name says, and so was not chosen by hand. */
+    private static boolean isFromName(FontFace face) {
+        int slash = face.file().indexOf('/');
+        return FontFileName.read(face.file().substring(0, slash), face.file().substring(slash + 1))
+                .filter(face::equals)
+                .isPresent();
     }
 
     /** The family, weight and style of a face: only one file can have each. */

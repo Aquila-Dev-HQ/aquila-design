@@ -15,10 +15,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -69,6 +73,8 @@ class DesignEditorIT {
         delete(site.resolve("src/main/sass/_values.scss"));
         delete(site.resolve("src/main/resources"));
         delete(site.resolve(MARKER));
+        delete(site.resolve("building"));
+        delete(site.resolve("builds"));
         wrapper("echo built > " + MARKER);
         admin = AdminSession.login(baseUrl());
     }
@@ -348,19 +354,89 @@ class DesignEditorIT {
     }
 
     @Test
-    void aPlacementOfTheRequestWinsOverTheFilesOwn() throws Exception {
+    void aPlacementOfTheRequestDoesNotTakeAHandPlacedFilesSlot() throws Exception {
+        // One name says nothing, the other something else than what was chosen: both were placed by hand.
+        for (String placed : List.of("Odd/A.woff2", "Odd/Odd-Bold.woff2")) {
+            freshSite();
+            font(placed);
+            font("Odd/B.woff2");
+            save(faces(placed, "400"));
+            byte[] saved = Files.readAllBytes(valuesFile());
+            delete(site.resolve(MARKER));
+
+            HttpResponse<String> response = admin.put(DESIGN, faces("Odd/B.woff2", "400"));
+
+            JsonNode errors = errors(response);
+            assertThat(errors.propertyNames()).containsExactly("faces[Odd/B.woff2]");
+            assertThat(errors.get("faces[Odd/B.woff2]").asString()).contains(placed);
+            assertThat(Files.readAllBytes(valuesFile())).isEqualTo(saved);
+            assertThat(site.resolve(MARKER)).doesNotExist();
+        }
+    }
+
+    @Test
+    void swapsTheFacesOfTwoHandPlacedFiles() throws Exception {
         font("Odd/A.woff2");
         font("Odd/B.woff2");
-        String regular = "{\"weight\": \"400\", \"style\": \"normal\"}";
-        assertThat(admin.put(DESIGN, """
-                {"values": %s, "faces": {"Odd/A.woff2": %s}}""".formatted(defaults(), regular)).statusCode())
-                .isEqualTo(200);
+        save(faces("Odd/A.woff2", "400", "Odd/B.woff2", "700"));
 
-        HttpResponse<String> response = admin.put(DESIGN, """
-                {"values": %s, "faces": {"Odd/B.woff2": %s}}""".formatted(defaults(), regular));
+        save(faces("Odd/B.woff2", "400", "Odd/A.woff2", "700"));
 
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
-        assertThat(valuesFile()).content().contains("file: 'Odd/B.woff2'").doesNotContain("Odd/A.woff2");
+        assertThat(valuesFile()).content().contains("(weight: 700, style: normal, file: 'Odd/A.woff2')",
+                "(weight: 400, style: normal, file: 'Odd/B.woff2')");
+    }
+
+    @Test
+    void aPlacementOfTheRequestBeatsWhatAFilesNameSays() throws Exception {
+        font("Odd/Odd-Regular.woff2");
+        font("Odd/B.woff2");
+        save(body(defaults()));
+        assertThat(valuesFile()).content().contains("file: 'Odd/Odd-Regular.woff2'");
+
+        save(faces("Odd/B.woff2", "400"));
+
+        assertThat(valuesFile()).content().contains("file: 'Odd/B.woff2'").doesNotContain("Odd-Regular");
+        JsonNode family = get().get("fonts").get(3);
+        assertThat(family.get("unplaced").valueStream().map(JsonNode::asString))
+                .containsExactly("Odd/Odd-Regular.woff2");
+        assertThat(family.get("problems").valueStream().map(JsonNode::asString))
+                .singleElement().asString().contains("Odd/B.woff2", "Odd/Odd-Regular.woff2");
+    }
+
+    @Test
+    void oneSaveRunsAtATime() throws Exception {
+        // mkdir fails when the folder is there, so a build that starts during another one says so.
+        wrapper("""
+                mkdir building || { echo overlap >> builds; exit 1; }
+                echo start >> builds
+                sleep 2
+                echo end >> builds
+                rmdir building""");
+        ObjectNode first = defaults();
+        first.put("color-primary", "#111111");
+        ObjectNode second = defaults();
+        second.put("color-primary", "#222222");
+
+        try (ExecutorService senders = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<HttpResponse<String>> one = senders.submit(() -> admin.put(DESIGN, body(first)));
+            long giveUp = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+            while (Files.notExists(site.resolve("building"))) {
+                assertThat(System.nanoTime()).as("the first build started").isLessThan(giveUp);
+                Thread.sleep(10);
+            }
+            Future<HttpResponse<String>> two = senders.submit(() -> admin.put(DESIGN, body(second)));
+            // A GET does not wait for the build.
+            get();
+            assertThat(site.resolve("building")).exists();
+
+            for (Future<HttpResponse<String>> sent : List.of(one, two)) {
+                HttpResponse<String> response = sent.get();
+                assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+                assertThat(JSON.readTree(response.body()).get("compiled").asBoolean()).as(response.body()).isTrue();
+            }
+        }
+        assertThat(site.resolve("builds")).content().isEqualTo("start\nend\nstart\nend\n");
+        assertThat(valuesFile()).content().contains("$color-primary: #222222,");
     }
 
     @Test
@@ -419,6 +495,20 @@ class DesignEditorIT {
         } finally {
             Files.setPosixFilePermissions(family, PosixFilePermissions.fromString("rwxr-xr-x"));
         }
+    }
+
+    private void save(String body) throws Exception {
+        HttpResponse<String> response = admin.put(DESIGN, body);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+    }
+
+    /** The default values, and each file placed as normal with the weight that follows it. */
+    private static String faces(String... filesAndWeights) {
+        ObjectNode faces = JSON.createObjectNode();
+        for (int i = 0; i < filesAndWeights.length; i += 2) {
+            faces.putObject(filesAndWeights[i]).put("weight", filesAndWeights[i + 1]).put("style", "normal");
+        }
+        return "{\"values\": " + defaults() + ", \"faces\": " + faces + "}";
     }
 
     private String baseUrl() {
