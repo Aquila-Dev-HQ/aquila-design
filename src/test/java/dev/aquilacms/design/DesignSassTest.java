@@ -57,7 +57,12 @@ class DesignSassTest {
     @Test
     void aSitesSassUsesTheFunctionsAndTheMixin() {
         assertThat(css("uses")).contains("color: #e07a1f", "border-color: #2f5d8a", "@media (min-width: 48rem)",
-                "padding: 16px");
+                "padding: 16px", "border-radius: 2px 4px 8px");
+    }
+
+    @Test
+    void aSetRadiusWinsInTheFunction() {
+        assertThat(css("radius-set")).contains("border-radius: 3px 16px");
     }
 
     @Test

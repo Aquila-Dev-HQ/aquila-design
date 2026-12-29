@@ -103,6 +103,28 @@ $_font-stacks: (
   @return $space * $steps;
 }
 
+// The radius by size: small, base or large. Small and large are $radius-small and $radius-large when set, otherwise half
+// and double of $radius.
+@function radius($size: base) {
+  $key: '#{$size}';
+  @if $key == 'base' {
+    @return $radius;
+  }
+  @if $key == 'small' {
+    @if $radius-small != null {
+      @return $radius-small;
+    }
+    @return math.div($radius, 2);
+  }
+  @if $key == 'large' {
+    @if $radius-large != null {
+      @return $radius-large;
+    }
+    @return $radius * 2;
+  }
+  @error "There is no radius '#{$key}'. The radii are: small, base, large.";
+}
+
 @function light($colour) {
   @return color.scale($colour, $lightness: 40%);
 }

@@ -1,0 +1,2 @@
+@use 'aquila/design/tokens' as d with ($radius: 8px, $radius-small: 3px);
+.sample { border-radius: d.radius(small) d.radius(large); }

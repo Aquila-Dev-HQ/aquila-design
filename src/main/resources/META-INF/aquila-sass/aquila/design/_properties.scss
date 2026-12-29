@@ -1,18 +1,7 @@
 // The values as CSS custom properties, for stylesheets and scripts that are not compiled with Sass.
 @use 'sass:list';
 @use 'sass:map';
-@use 'sass:math';
 @use 'tokens' as *;
-
-// Half and double of $radius, unless the site sets them.
-$_radius-small: $radius-small;
-@if $_radius-small == null {
-  $_radius-small: math.div($radius, 2);
-}
-$_radius-large: $radius-large;
-@if $_radius-large == null {
-  $_radius-large: $radius * 2;
-}
 
 :root {
   $names: 'primary', 'secondary', 'text', 'background', 'border', 'success', 'warning', 'error';
@@ -29,9 +18,9 @@ $_radius-large: $radius-large;
   @for $step from 1 through 8 {
     --aq-space-#{$step}: #{space($step)};
   }
-  --aq-radius-small: #{$_radius-small};
-  --aq-radius: #{$radius};
-  --aq-radius-large: #{$_radius-large};
+  --aq-radius-small: #{radius(small)};
+  --aq-radius: #{radius()};
+  --aq-radius-large: #{radius(large)};
   --aq-font-text: #{font-stack($font-text, 'system-sans')};
   --aq-font-heading: #{font-stack($font-heading, 'system-sans')};
   --aq-font-code: #{font-stack($font-code, 'system-mono')};
