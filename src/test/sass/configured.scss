@@ -1,2 +1,2 @@
-@use 'aquila/design/tokens' with ($color-primary: #b3261e, $space: 6px, $radius: 12px, $shadow: strong);
+@use 'aquila/design/tokens' with ($color-primary: #b3261e, $space: 6px, $radius: 12px, $shadow: '0 4px 12px rgb(0 0 0 / 0.2)');
 @use 'aquila/design';

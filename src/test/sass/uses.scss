@@ -1,0 +1,3 @@
+@use 'aquila/design/tokens' as d with ($colors: ('accent': #e07a1f));
+.sample { color: d.named-color('accent'); border-color: d.named-color('primary');
+  @include d.breakpoint(medium) { padding: d.space(2); } }

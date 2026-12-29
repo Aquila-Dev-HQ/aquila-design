@@ -1,0 +1,5 @@
+@use 'aquila/design' with (
+  $color-primary: hsl(210 50% 36%), $color-background: #101418,
+  $colors: ('accent': #e07a1f, 'brand-navy': oklch(25% 0.08 260), tan: tan),
+  $radius: 8px, $radius-small: 3px, $font-size-h1: 3rem, $shadow: none
+);

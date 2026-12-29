@@ -18,10 +18,15 @@ $color-border: #d5d9de !default;
 $color-success: #2e7d32 !default;
 $color-warning: #b26a00 !default;
 $color-error: #b3261e !default;
+// A site's own colours, by name: ('accent': #e07a1f). Each gets the same shades and text colour as a built-in one.
+$colors: () !default;
 
 // Spacing and radius
 $space: 8px !default;
 $radius: 4px !default;
+// When null, half and double of $radius.
+$radius-small: null !default;
+$radius-large: null !default;
 
 // Typography
 $font-text: 'system-sans' !default;
@@ -29,6 +34,13 @@ $font-heading: 'system-sans' !default;
 $font-code: 'system-mono' !default;
 $font-size: 16px !default;
 $heading-scale: 1.25 !default;
+// The size of one heading level. When null, it follows from $font-size and $heading-scale.
+$font-size-h1: null !default;
+$font-size-h2: null !default;
+$font-size-h3: null !default;
+$font-size-h4: null !default;
+$font-size-h5: null !default;
+$font-size-h6: null !default;
 // The font families a site declares, by name.
 $font-families: () !default;
 
@@ -39,8 +51,8 @@ $breakpoint-medium: 48rem !default;
 $breakpoint-large: 64rem !default;
 $breakpoint-xlarge: 80rem !default;
 
-// Shadows: none, soft or strong
-$shadow: soft !default;
+// Shadows: a CSS box shadow as a string, or none
+$shadow: '0 1px 3px rgb(0 0 0 / 0.12)' !default;
 
 // The stacks of fonts a reader's device already has, so nothing is downloaded. Unquoted, so that they print as written.
 $_font-stacks: (
@@ -48,6 +60,44 @@ $_font-stacks: (
   'system-serif': string.unquote('Georgia, "Times New Roman", serif'),
   'system-mono': string.unquote('ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'),
 );
+
+// The colours every site has, by name.
+@function _built-in-colors() {
+  @return (
+    'primary': $color-primary,
+    'secondary': $color-secondary,
+    'text': $color-text,
+    'background': $color-background,
+    'border': $color-border,
+    'success': $color-success,
+    'warning': $color-warning,
+    'error': $color-error,
+  );
+}
+
+// "#{...}" compares names as text, so that a key Sass reads as a colour, such as navy, is a name like any other.
+@each $name, $colour in $colors {
+  @if map.has-key(_built-in-colors(), '#{$name}') {
+    @error "The colour '#{$name}' is built in. Set $color-#{$name}, or choose another name.";
+  }
+}
+
+// A built-in colour or one of the site's $colors.
+@function named-color($name) {
+  $built-in: _built-in-colors();
+  $key: '#{$name}';
+  @if map.has-key($built-in, $key) {
+    @return map.get($built-in, $key);
+  }
+  $names: map.keys($built-in);
+  @each $own, $colour in $colors {
+    @if '#{$own}' == $key {
+      @return $colour;
+    }
+    $names: list.append($names, '#{$own}', comma);
+  }
+  @error "There is no colour '#{$key}'. The colours are: #{$names}.";
+}
 
 @function space($steps) {
   @return $space * $steps;
@@ -71,8 +121,15 @@ $_font-stacks: (
   @return $black;
 }
 
-// The size of an h1 to h6. From h5 down, headings are the size of the text.
+// The size of an h1 to h6: $font-size-h<level> when set. Otherwise, from h5 down, headings are the size of the text.
 @function heading-size($level) {
+  $set: list.nth(
+    ($font-size-h1, $font-size-h2, $font-size-h3, $font-size-h4, $font-size-h5, $font-size-h6),
+    $level
+  );
+  @if $set != null {
+    @return $set;
+  }
   @return $font-size * math.pow($heading-scale, math.max(5 - $level, 0));
 }
 

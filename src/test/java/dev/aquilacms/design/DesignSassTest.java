@@ -45,6 +45,21 @@ class DesignSassTest {
         assertThat(css("defaults")).contains("body {", "h1 {").doesNotContain("@font-face");
     }
 
+    @Test
+    void aSiteSetsWhatWasOnlyDerived() {
+        assertThat(css("extended")).contains("--aq-color-accent: #e07a1f;", "--aq-color-accent-light:",
+                "--aq-color-accent-dark:", "--aq-on-accent: #111111;", "--aq-color-brand-navy:",
+                "--aq-on-brand-navy: #ffffff;", "--aq-color-tan:", "--aq-on-primary: #ffffff;",
+                "--aq-on-background: #ffffff;", "--aq-radius-small: 3px;", "--aq-radius-large: 16px;",
+                "--aq-font-size-h1: 3rem;", "--aq-font-size-h2: 31.25px;", "--aq-shadow: none;");
+    }
+
+    @Test
+    void aSitesSassUsesTheFunctionsAndTheMixin() {
+        assertThat(css("uses")).contains("color: #e07a1f", "border-color: #2f5d8a", "@media (min-width: 48rem)",
+                "padding: 16px");
+    }
+
     private static String css(String name) {
         try {
             return Files.readString(Path.of("target", "test-css", name + ".css"));

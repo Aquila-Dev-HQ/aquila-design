@@ -1,33 +1,26 @@
 // The values as CSS custom properties, for stylesheets and scripts that are not compiled with Sass.
+@use 'sass:list';
 @use 'sass:map';
 @use 'sass:math';
-@use 'sass:string';
 @use 'tokens' as *;
 
-$_colours: (
-  'primary': $color-primary,
-  'secondary': $color-secondary,
-  'text': $color-text,
-  'background': $color-background,
-  'border': $color-border,
-  'success': $color-success,
-  'warning': $color-warning,
-  'error': $color-error,
-);
-
-// Unquoted, so that Sass prints them as written and does not rewrite rgb().
-$_shadows: (
-  'none': string.unquote('none'),
-  'soft': string.unquote('0 1px 3px rgb(0 0 0 / 0.12)'),
-  'strong': string.unquote('0 4px 12px rgb(0 0 0 / 0.2)'),
-);
-
-@if not map.has-key($_shadows, '#{$shadow}') {
-  @error 'Unknown shadow "#{$shadow}". Use none, soft or strong.';
+// Half and double of $radius, unless the site sets them.
+$_radius-small: $radius-small;
+@if $_radius-small == null {
+  $_radius-small: math.div($radius, 2);
+}
+$_radius-large: $radius-large;
+@if $_radius-large == null {
+  $_radius-large: $radius * 2;
 }
 
 :root {
-  @each $name, $colour in $_colours {
+  $names: 'primary', 'secondary', 'text', 'background', 'border', 'success', 'warning', 'error';
+  @each $name in map.keys($colors) {
+    $names: list.append($names, '#{$name}');
+  }
+  @each $name in $names {
+    $colour: named-color($name);
     --aq-color-#{$name}: #{$colour};
     --aq-color-#{$name}-light: #{light($colour)};
     --aq-color-#{$name}-dark: #{dark($colour)};
@@ -36,9 +29,9 @@ $_shadows: (
   @for $step from 1 through 8 {
     --aq-space-#{$step}: #{space($step)};
   }
-  --aq-radius-small: #{math.div($radius, 2)};
+  --aq-radius-small: #{$_radius-small};
   --aq-radius: #{$radius};
-  --aq-radius-large: #{$radius * 2};
+  --aq-radius-large: #{$_radius-large};
   --aq-font-text: #{font-stack($font-text, 'system-sans')};
   --aq-font-heading: #{font-stack($font-heading, 'system-sans')};
   --aq-font-code: #{font-stack($font-code, 'system-mono')};
@@ -47,5 +40,6 @@ $_shadows: (
     --aq-font-size-h#{$level}: #{heading-size($level)};
   }
   --aq-content-width: #{$content-width};
-  --aq-shadow: #{map.get($_shadows, '#{$shadow}')};
+  // Interpolated, so that Sass prints it as written and does not rewrite rgb().
+  --aq-shadow: #{$shadow};
 }
