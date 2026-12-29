@@ -43,8 +43,8 @@ public class DesignEditorController {
      * @param definitions  the values a site can set
      * @param fonts        the built-in fonts and the families of the fonts folder
      * @param fontProblems what is wrong with the folders that are not families
-     * @param fontsChanged whether a save would declare other font files, weights or styles than the values file does,
-     *                     because the fonts folder has changed; false when the file cannot be read
+     * @param fontsChanged whether a save would declare other font files, weights or styles than the values file does:
+     *                     the folder and the file do not hold the same fonts; false when the file cannot be read
      */
     record Design(boolean readable, List<String> problems, String content, String file, Map<String, String> values,
             List<NamedColour> colors, List<ValueDefinition> definitions, List<Font> fonts, List<String> fontProblems,
@@ -52,7 +52,7 @@ public class DesignEditorController {
     }
 
     /**
-     * One font; it can be chosen when it is built in or has a face.
+     * One font; it can be chosen when it is built in or has a face, or gets one in the same save.
      *
      * @param clashed those of the unplaced files that do say a weight and style, which another file has
      */

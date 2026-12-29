@@ -18,13 +18,16 @@ export interface Face {
   file: string
 }
 
-/** One font; it can be chosen when it is built in or has a face. */
+/**
+ * One font; it can be chosen when it is built in or has a face. The screen also offers a family with a file that is being
+ * given a weight and style in the form.
+ */
 export interface Font {
   key: string
   label: string
   builtIn: boolean
   faces: Face[]
-  /** Files that have no weight and style yet. */
+  /** Files that are not placed: they say no weight and style, or one that another file has (see `clashed`). */
   unplaced: string[]
   problems: string[]
   /** Those of the unplaced files that do say a weight and style, which another file has. */
@@ -47,7 +50,7 @@ export interface Design {
   definitions: Definition[]
   fonts: Font[]
   fontProblems: string[]
-  /** Whether the fonts folder has changed, so that a save would write other fonts than the file declares. */
+  /** Whether a save would write other fonts than the values file declares: the two do not hold the same. */
   fontsChanged: boolean
 }
 

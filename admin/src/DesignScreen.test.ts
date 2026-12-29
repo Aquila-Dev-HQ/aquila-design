@@ -59,7 +59,7 @@ describe('DesignScreen', () => {
       'Colours', 'Spacing', 'Corner radius', 'Typography', 'Layout', 'Shadows',
     ])
     expect(api).toHaveBeenCalledExactlyOnceWith('GET', '/design')
-    expect(w.text()).toContain('Shades and text-on-colour are estimates until you save.')
+    expect(w.text()).toContain('Shades and text-on-colour are estimates until you save. A font file placed here is not loaded until then, so the preview may show another font.')
     expect(w.text()).not.toContain('Unsaved changes')
     expect(button(w, 'Save').attributes('disabled')).toBeDefined()
   })
@@ -409,7 +409,7 @@ describe('DesignScreen', () => {
   })
 
   it('aChangedFontsFolderCanBeSavedWithoutAnEdit', async () => {
-    const line = 'The fonts folder has changed since the last Save. Save to use the fonts as they are now.'
+    const line = 'The fonts folder and the values file do not hold the same fonts. Save to use the fonts as they are in the folder.'
     const w = await open(design({ fonts: folderFonts(), fontsChanged: true }))
 
     expect(w.text()).toContain(line)

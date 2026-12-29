@@ -118,7 +118,7 @@ async function save() {
     // The file now declares the fonts as the folder has them, also if reading it back fails.
     if (design.value) design.value.fontsChanged = false
     outcome.value = result.compiled ? { kind: 'saved' } : { kind: 'uncompiled', output: result.output }
-    // Read back: a file that was just placed is now a face, and its family can be chosen.
+    // Read back: a file that was just placed is now a face, which the preview loads.
     await load()
   } catch (e) {
     const failure = failureOf(e)
@@ -255,10 +255,10 @@ const otherErrors = computed(() => {
 
       <div class="side">
         <PreviewPanel :values="previewValues" :fonts="design.fonts" />
-        <p class="estimate">Shades and text-on-colour are estimates until you save.</p>
+        <p class="estimate">Shades and text-on-colour are estimates until you save. A font file placed here is not loaded until then, so the preview may show another font.</p>
 
         <p v-if="design.fontsChanged" class="stale">
-          The fonts folder has changed since the last Save. Save to use the fonts as they are now.
+          The fonts folder and the values file do not hold the same fonts. Save to use the fonts as they are in the folder.
         </p>
 
         <div class="actions">
