@@ -65,6 +65,20 @@ class ValuesFileTest {
     }
 
     @Test
+    void theFingerprintIsThatOfTheBytes() throws IOException {
+        assertThat(file().read().fingerprint()).isEqualTo("none");
+        String written = file().write(DesignValues.defaults(), List.of(), List.of());
+        assertThat(written).isEqualTo(file().read().fingerprint()).isNotEqualTo("none");
+
+        // The same values, another file.
+        String content = Files.readString(folder.resolve("_values.scss"));
+        assertThat(read(content + "\n").fingerprint()).isNotEqualTo(written);
+        assertThat(read("nonsense")).isInstanceOf(ValuesFile.Unreadable.class)
+                .extracting(ValuesFile.Reading::fingerprint).isNotIn(written, "none");
+        assertThat(read(content).fingerprint()).isEqualTo(written);
+    }
+
+    @Test
     void readsAnyOrderAndSpacing() throws IOException {
         Map<String, String> values = values(read("""
                 /* merged by hand, with a ) and a ' in the comment */

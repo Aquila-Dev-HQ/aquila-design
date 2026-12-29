@@ -9,7 +9,7 @@ const api = vi.fn()
 const mounted: VueWrapper[] = []
 
 /** The screen, against a server that answers every GET with `answer`. */
-async function open(answer: Design = design(), saved: unknown = { compiled: true, output: '' }) {
+async function open(answer: Design = design(), saved: unknown = { compiled: true, output: '', fingerprint: 'as saved' }) {
   api.mockImplementation((method: string) =>
     method === 'GET' ? Promise.resolve(structuredClone(answer)) : saved instanceof Error ? Promise.reject(saved) : Promise.resolve(saved),
   )
@@ -92,6 +92,7 @@ describe('DesignScreen', () => {
     await flushPromises()
 
     expect(sent()).toEqual({
+      fingerprint: 'as loaded',
       values: { ...defaultValues(), space: '10px' },
       colors: [{ name: 'accent', value: '#e07a1f' }],
       faces: { 'Inter/Inter-Bold.woff2': { weight: '700', style: 'normal' } },
@@ -163,8 +164,20 @@ describe('DesignScreen', () => {
     expect(button(w, 'Save').attributes('disabled')).toBeUndefined()
   })
 
+  it('savesTwiceInARowAlsoWhenTheFirstCannotBeReadBack', async () => {
+    const w = await open()
+    await box(w, 'Space').setValue('10px')
+    api.mockResolvedValueOnce({ compiled: true, output: '', fingerprint: 'first save' }).mockRejectedValueOnce(refusal(500))
+    await save(w)
+    await box(w, 'Space').setValue('12px')
+    await save(w)
+
+    const puts = api.mock.calls.filter(([method]) => method === 'PUT')
+    expect(puts.map(([, , change]) => change.fingerprint)).toEqual(['as loaded', 'first save'])
+  })
+
   it('shows the file when a save finds it can no longer be read', async () => {
-    const w = await open(design(), refusal(409))
+    const w = await open()
     await box(w, 'Space').setValue('10px')
     api.mockRejectedValueOnce(refusal(409)).mockResolvedValueOnce(
       design({ readable: false, problems: ['Unknown value $x.'], content: '$x: 1;', values: null, colors: null }),
@@ -172,8 +185,59 @@ describe('DesignScreen', () => {
 
     await save(w)
 
+    expect(w.get('[role="alert"]').text()).toBe('Nothing was saved, and the changes on this screen are gone: the values file can no longer be read.')
     expect(w.text()).toContain('Unknown value $x.')
     expect(w.find('input').exists()).toBe(false)
+  })
+
+  it('aFileChangedSinceItWasReadIsNotOverwrittenAndTheFormStays', async () => {
+    const message = 'Nothing was saved: the values file has changed since this screen read it. Copy the changes you want to keep, then load the file again.'
+    const w = await open()
+    const byHand = () => design({ values: { ...defaultValues(), space: '99px' }, colors: [{ name: 'accent', value: 'red' }], fingerprint: 'by hand' })
+    await box(w, 'Space').setValue('10px')
+    api.mockRejectedValueOnce(refusal(409)).mockResolvedValueOnce(byHand())
+    await save(w)
+
+    const alerts = () => w.findAll('[role="alert"]').map((alert) => alert.text())
+    expect(alerts()).toEqual([message])
+    expect(valueOf(w, 'Space')).toBe('10px')
+    expect(w.findAll('[data-test="colour"]')).toHaveLength(0)
+    expect(w.text()).toContain('Unsaved changes')
+
+    // Saving again is refused again: the screen still says what it had read.
+    api.mockRejectedValueOnce(refusal(409)).mockResolvedValueOnce(byHand())
+    await save(w)
+    const puts = api.mock.calls.filter(([method]) => method === 'PUT')
+    expect(puts.map(([, , change]) => change.fingerprint)).toEqual(['as loaded', 'as loaded'])
+
+    // Going back to what was read does not make it what the file holds.
+    await button(w, 'Reset').trigger('click')
+    expect(alerts()).toEqual([message])
+
+    api.mockResolvedValueOnce(byHand())
+    await button(w, 'Load the file again').trigger('click')
+    await flushPromises()
+    expect(alerts()).toEqual([])
+    expect(valueOf(w, 'Space')).toBe('99px')
+    expect(w.findAll('[data-test="colour"]')).toHaveLength(1)
+
+    await box(w, 'Space').setValue('10px')
+    await save(w)
+    expect(api.mock.calls.filter(([method]) => method === 'PUT')[2][2].fingerprint).toBe('by hand')
+  })
+
+  it('says that nothing was saved when the file cannot be read again after a refusal', async () => {
+    const w = await open()
+    await box(w, 'Space').setValue('10px')
+    api.mockRejectedValueOnce(refusal(409)).mockRejectedValueOnce(refusal(500))
+
+    await save(w)
+
+    expect(w.findAll('[role="alert"]').map((alert) => alert.text())).toEqual([
+      'Nothing was saved: the values file has changed or cannot be read any more. Copy the changes you want to keep, then load the file again.',
+    ])
+    expect(valueOf(w, 'Space')).toBe('10px')
+    expect(button(w, 'Load the file again').exists()).toBe(true)
   })
 
   it('anUnreadableFileShowsTheFileAndNoSave', async () => {
@@ -343,9 +407,9 @@ describe('DesignScreen', () => {
 
   it('aFailedCompileCanBeTriedAgain', async () => {
     const w = await open()
-    const saved = () => design({ values: { ...defaultValues(), space: '10px' } })
+    const saved = () => design({ values: { ...defaultValues(), space: '10px' }, fingerprint: 'first save' })
     await box(w, 'Space').setValue('10px')
-    api.mockResolvedValueOnce({ compiled: false, output: 'first failure' }).mockResolvedValueOnce(saved())
+    api.mockResolvedValueOnce({ compiled: false, output: 'first failure', fingerprint: 'first save' }).mockResolvedValueOnce(saved())
     await save(w)
 
     expect(w.text()).toContain('Saved, but the styles did not compile')
@@ -363,7 +427,7 @@ describe('DesignScreen', () => {
 
     const puts = api.mock.calls.filter(([method]) => method === 'PUT')
     expect(puts).toHaveLength(2)
-    expect(puts[1][2]).toEqual(puts[0][2])
+    expect(puts[1][2]).toEqual({ ...puts[0][2], fingerprint: 'first save' })
     expect(w.text()).toContain('Saved and compiled')
     expect(w.text()).not.toContain('did not compile')
     expect(button(w, 'Save').attributes('disabled')).toBeDefined()
@@ -422,7 +486,7 @@ describe('DesignScreen', () => {
     await save(w)
 
     expect(sent()).toEqual({
-      values: defaultValues(), colors: [], faces: { 'Inter/Inter-Bold.woff2': { weight: '700', style: 'normal' } },
+      fingerprint: 'as loaded', values: defaultValues(), colors: [], faces: { 'Inter/Inter-Bold.woff2': { weight: '700', style: 'normal' } },
     })
     expect(w.text()).not.toContain(line)
     expect(w.text()).toContain('Saved and compiled')

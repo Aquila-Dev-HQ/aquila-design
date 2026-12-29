@@ -38,17 +38,18 @@ public class DesignEditorController {
      * @param problems     why it cannot
      * @param content      the file's text when it cannot, otherwise null
      * @param file         the values file, in the site's folder
+     * @param fingerprint  which content of the values file this is; a save has to send it back
      * @param values       the values by name; null when the file cannot be read
      * @param colors       the site's own colours; null when the file cannot be read
      * @param definitions  the values a site can set
      * @param fonts        the built-in fonts and the families of the fonts folder
-     * @param fontProblems what is wrong with the folders that are not families
+     * @param fontProblems what is wrong with the folders that are not families, and font files outside a folder
      * @param fontsChanged whether a save would declare other font files, weights or styles than the values file does:
      *                     the folder and the file do not hold the same fonts; false when the file cannot be read
      */
-    record Design(boolean readable, List<String> problems, String content, String file, Map<String, String> values,
-            List<NamedColour> colors, List<ValueDefinition> definitions, List<Font> fonts, List<String> fontProblems,
-            boolean fontsChanged) {
+    record Design(boolean readable, List<String> problems, String content, String file, String fingerprint,
+            Map<String, String> values, List<NamedColour> colors, List<ValueDefinition> definitions, List<Font> fonts,
+            List<String> fontProblems, boolean fontsChanged) {
     }
 
     /**
@@ -64,8 +65,20 @@ public class DesignEditorController {
     record Errors(Map<String, String> errors) {
     }
 
-    /** Why the values file must not be overwritten. */
-    record Conflict(List<String> problems) {
+    /**
+     * The answer to a save that wrote the values file.
+     *
+     * @param fingerprint which content the file now has, for the next save
+     */
+    record Saved(boolean compiled, String output, String fingerprint) {
+    }
+
+    /**
+     * Why the values file was not overwritten.
+     *
+     * @param problems why the file cannot be read; empty when it can
+     */
+    record Conflict(String detail, List<String> problems) {
     }
 
     private final SiteSource site;
@@ -109,6 +122,7 @@ public class DesignEditorController {
                 unreadable == null ? List.of() : unreadable.problems(),
                 unreadable == null ? null : unreadable.content(),
                 site.directory().relativize(site.valuesFile()).toString().replace('\\', '/'),
+                reading.fingerprint(),
                 values == null ? null : values.values(),
                 values == null ? null : values.colours(),
                 DesignValues.DEFINITIONS, fonts, fontProblems, values != null && !declares(values, families));
@@ -139,11 +153,19 @@ public class DesignEditorController {
     private ResponseEntity<Object> saveNow(JsonNode body) {
         Reading reading = valuesFile.read();
         if (reading instanceof Unreadable unreadable) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(new Conflict(unreadable.problems()));
+            return conflict("The values file cannot be read as design values, so nothing was saved.",
+                    unreadable.problems());
         }
         Values onDisk = (Values) reading;
 
         Map<String, String> errors = new LinkedHashMap<>();
+        String fingerprint = text(body.path("fingerprint"));
+        if (fingerprint == null) {
+            errors.put("fingerprint", "must be the fingerprint of the values file that was read");
+        } else if (!fingerprint.equals(onDisk.fingerprint())) {
+            // The request holds every value, so it would undo what was changed in the file since.
+            return conflict("The values file has changed since it was read, so nothing was saved.", List.of());
+        }
         Map<String, String> values = requestedValues(body.path("values"), errors);
         List<NamedColour> colours =
                 body.has("colors") ? requestedColours(body.get("colors"), errors) : onDisk.colours();
@@ -161,8 +183,13 @@ public class DesignEditorController {
             return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(new Errors(errors));
         }
 
-        valuesFile.write(values, colours, families);
-        return ResponseEntity.ok(compiler.compile());
+        String written = valuesFile.write(values, colours, families);
+        SassCompiler.Result result = compiler.compile();
+        return ResponseEntity.ok(new Saved(result.compiled(), result.output(), written));
+    }
+
+    private static ResponseEntity<Object> conflict(String detail, List<String> problems) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new Conflict(detail, problems));
     }
 
     /** The values that are texts; anything else is an error. */

@@ -19,6 +19,8 @@ interface Form {
 }
 
 type Outcome = { kind: 'saved' } | { kind: 'uncompiled'; output: string } | { kind: 'refused' } | { kind: 'failed'; message: string }
+  /** The file is not the one this screen has read, so nothing was saved: it can be read, or it cannot any more. */
+  | { kind: 'conflict'; message: string } | { kind: 'unreadable' }
 
 const TITLES: Record<string, string> = {
   colors: 'Colours', spacing: 'Spacing', radius: 'Corner radius', typography: 'Typography', layout: 'Layout', shadows: 'Shadows',
@@ -55,13 +57,16 @@ function formOf(answer: Design): Form {
   }
 }
 
+function take(answer: Design) {
+  design.value = answer
+  loaded.value = formOf(answer)
+  form.value = copy(loaded.value)
+}
+
 async function load() {
   loadFailure.value = ''
   try {
-    const answer = await loadDesign()
-    design.value = answer
-    loaded.value = formOf(answer)
-    form.value = copy(loaded.value)
+    take(await loadDesign())
   } catch (e) {
     loadFailure.value = failureOf(e).message
   }
@@ -74,6 +79,7 @@ const dirty = computed(() => comparable(form.value) !== comparable(loaded.value)
 
 function change(): Change {
   return {
+    fingerprint: design.value?.fingerprint ?? '',
     values: form.value.values,
     colors: form.value.colors.map(({ name, value }) => ({ name, value })),
     faces: Object.fromEntries(Object.entries(form.value.faces).filter(([, face]) => face.weight && face.style)),
@@ -116,7 +122,7 @@ async function save() {
     loaded.value = copy(form.value)
     uncompiled.value = !result.compiled
     // The file now declares the fonts as the folder has them, also if reading it back fails.
-    if (design.value) design.value.fontsChanged = false
+    if (design.value) Object.assign(design.value, { fontsChanged: false, fingerprint: result.fingerprint })
     outcome.value = result.compiled ? { kind: 'saved' } : { kind: 'uncompiled', output: result.output }
     // Read back: a file that was just placed is now a face, which the preview loads.
     await load()
@@ -126,8 +132,7 @@ async function save() {
       errors.value = failure.errors
       outcome.value = { kind: 'refused' }
     } else if (failure.status === 409) {
-      // The file cannot be read any more; reading it shows why.
-      await load()
+      await explainConflict()
     } else {
       outcome.value = { kind: 'failed', message: failure.message }
     }
@@ -136,11 +141,41 @@ async function save() {
   }
 }
 
+const KEEP = 'Copy the changes you want to keep, then load the file again.'
+
+/**
+ * Says why the values file was not overwritten. The answer to the save does not reach the screen, so this reads the file:
+ * one that cannot be read is shown in place of the form, and otherwise the form stays as it is.
+ */
+async function explainConflict() {
+  let answer: Design
+  try {
+    answer = await loadDesign()
+  } catch {
+    outcome.value = { kind: 'conflict', message: `Nothing was saved: the values file has changed or cannot be read any more. ${KEEP}` }
+    return
+  }
+  if (answer.readable) {
+    outcome.value = { kind: 'conflict', message: `Nothing was saved: the values file has changed since this screen read it. ${KEEP}` }
+  } else {
+    take(answer)
+    outcome.value = { kind: 'unreadable' }
+  }
+}
+
+/** Puts what the file holds now in place of the form. */
+async function loadAgain() {
+  await load()
+  if (loadFailure.value) return
+  errors.value = {}
+  outcome.value = null
+}
+
 function reset() {
   form.value = copy(loaded.value)
   errors.value = {}
-  // That the saved values did not compile stays true, and stays shown.
-  if (outcome.value?.kind !== 'uncompiled') outcome.value = null
+  // That the saved values did not compile, or that the file is another one now, stays true and stays shown.
+  if (outcome.value?.kind !== 'uncompiled' && outcome.value?.kind !== 'conflict') outcome.value = null
 }
 
 const groups = computed(() => {
@@ -210,6 +245,7 @@ const otherErrors = computed(() => {
     <p v-else-if="!design" role="status">Loading…</p>
 
     <div v-if="design && !design.readable" class="unreadable">
+      <UAlert v-if="outcome?.kind === 'unreadable'" color="error" variant="subtle" title="Nothing was saved, and the changes on this screen are gone: the values file can no longer be read." />
       <p>
         <code>{{ design.file }}</code> cannot be read as design values.
       </p>
@@ -279,6 +315,10 @@ const otherErrors = computed(() => {
         <ul v-if="otherErrors.length" class="other">
           <li v-for="[key, message] in otherErrors" :key="key">{{ key }}: {{ message }}</li>
         </ul>
+        <div v-if="outcome?.kind === 'conflict'" class="message">
+          <UAlert color="error" variant="subtle" :title="outcome.message" />
+          <UButton label="Load the file again" color="neutral" variant="outline" :disabled="saving" @click="loadAgain" />
+        </div>
         <UAlert v-if="outcome?.kind === 'failed'" color="error" variant="subtle" :title="`Could not save: ${outcome.message}`" />
       </div>
     </div>

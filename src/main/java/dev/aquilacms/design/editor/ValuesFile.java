@@ -7,9 +7,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +30,9 @@ public final class ValuesFile {
 
     /** What the file holds. */
     public sealed interface Reading permits Values, Unreadable {
+
+        /** Tells the file apart from any other content: a hash of its bytes, or {@code none} when there is no file. */
+        String fingerprint();
     }
 
     /**
@@ -37,18 +43,19 @@ public final class ValuesFile {
      * @param colours the site's own colours, in the order of the file
      * @param faces   the faces of the font families the file declares, in the order of the file
      */
-    public record Values(Map<String, String> values, List<NamedColour> colours, List<FontFace> faces)
-            implements Reading {
+    public record Values(String fingerprint, Map<String, String> values, List<NamedColour> colours,
+            List<FontFace> faces) implements Reading {
     }
 
     /** A file that cannot be read as values: its text, and what is wrong with it. */
-    public record Unreadable(String content, List<String> problems) implements Reading {
+    public record Unreadable(String fingerprint, String content, List<String> problems) implements Reading {
     }
 
     private static final String HEADER = "// Written by the Design screen of aquila-design. "
             + "Values may be changed here by hand; other comments are not kept.\n";
     private static final String TOKENS = "aquila/design/tokens";
     private static final String COLOURS = "colors";
+    private static final String NO_FILE = "none";
     private static final String FONT_FAMILIES = "font-families";
 
     // The start of the statement, up to and including the "(" of "with (" or, without one, up to what follows the URL.
@@ -71,22 +78,25 @@ public final class ValuesFile {
     /** Reads the file; when there is none, every value is its default. */
     public Reading read() {
         if (Files.notExists(file)) {
-            return new Values(Collections.unmodifiableMap(DesignValues.defaults()), List.of(), List.of());
+            return new Values(NO_FILE, Collections.unmodifiableMap(DesignValues.defaults()), List.of(), List.of());
         }
-        String content;
+        byte[] bytes;
         try {
-            content = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+            bytes = Files.readAllBytes(file);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+        String fingerprint = fingerprint(bytes);
+        String content = new String(bytes, StandardCharsets.UTF_8);
         Map<String, String> values = DesignValues.defaults();
         List<NamedColour> colours = new ArrayList<>();
         List<FontFace> faces = new ArrayList<>();
         List<String> problems = new ArrayList<>();
         parse(content, values, colours, faces, problems);
         return problems.isEmpty()
-                ? new Values(Collections.unmodifiableMap(values), List.copyOf(colours), List.copyOf(faces))
-                : new Unreadable(content, List.copyOf(problems));
+                ? new Values(fingerprint, Collections.unmodifiableMap(values), List.copyOf(colours),
+                        List.copyOf(faces))
+                : new Unreadable(fingerprint, content, List.copyOf(problems));
     }
 
     /**
@@ -95,10 +105,11 @@ public final class ValuesFile {
      * @param values   the values, by name; an optional one that is absent or empty is left out of the file
      * @param colours  the site's own colours
      * @param families the font families; each with at least one face is declared, the others are left out
+     * @return the fingerprint of the file as it was written
      * @throws IllegalArgumentException when a name is missing or unknown, a value or a colour is not written as its
      *                                  kind is, or a family or a face cannot be written; nothing is written then
      */
-    public void write(Map<String, String> values, List<NamedColour> colours, List<FontFamily> families) {
+    public String write(Map<String, String> values, List<NamedColour> colours, List<FontFamily> families) {
         Map<String, String> problems = DesignValues.formProblems(values);
         problems.putAll(DesignValues.validateColours(colours));
         if (!problems.isEmpty()) {
@@ -117,7 +128,17 @@ public final class ValuesFile {
                 .map(colour -> "'" + colour.name() + "': " + colour.value())
                 .collect(Collectors.joining(", ", "(", ")")));
         appendEntry(content, FONT_FAMILIES, fontFamilies(families));
-        replaceFile(content.append(");\n").toString());
+        byte[] bytes = content.append(");\n").toString().getBytes(StandardCharsets.UTF_8);
+        replaceFile(bytes);
+        return fingerprint(bytes);
+    }
+
+    private static String fingerprint(byte[] content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Every Java platform has SHA-256", e);
+        }
     }
 
     /** The {@code $font-families} map of the families that have a face. */
@@ -149,14 +170,14 @@ public final class ValuesFile {
     }
 
     /** Writes a temporary file next to the values file and moves it over it. */
-    private void replaceFile(String content) {
+    private void replaceFile(byte[] content) {
         Path target = file.toAbsolutePath();
         Path temporary = target.resolveSibling("." + target.getFileName() + "." + UUID.randomUUID() + ".tmp");
         try {
             Files.createDirectories(target.getParent());
             try {
                 // Not Files.createTempFile, which would leave the values file readable by its owner only.
-                Files.writeString(temporary, content, StandardOpenOption.CREATE_NEW);
+                Files.write(temporary, content, StandardOpenOption.CREATE_NEW);
                 Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } finally {
                 Files.deleteIfExists(temporary);

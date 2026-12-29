@@ -44,6 +44,7 @@ export function design(changes: Partial<Design> = {}): Design {
     problems: [],
     content: null,
     file: 'src/main/sass/_values.scss',
+    fingerprint: 'as loaded',
     values: defaultValues(),
     colors: [],
     definitions: definitions(),

@@ -11,7 +11,7 @@ const props = defineProps<{
   faces: Record<string, Placement>
   /** By `faces[<file>]`. */
   errors: Record<string, string>
-  /** What is wrong with the folders that are not families. */
+  /** What is wrong with the folders that are not families, and font files outside a folder. */
   problems: string[]
 }>()
 const emit = defineEmits<{ change: [file: string, change: Partial<Placement>] }>()

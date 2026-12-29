@@ -4,7 +4,7 @@ import { failureOf, loadDesign, saveDesign } from './api'
 it('asks the admin app for the design and sends it back', async () => {
   const api = vi.fn().mockResolvedValue('answer')
   window.AquilaAdmin = { api } as unknown as typeof window.AquilaAdmin
-  const change = { values: { space: '8px' }, colors: [], faces: {} }
+  const change = { fingerprint: 'abc', values: { space: '8px' }, colors: [], faces: {} }
 
   expect(await loadDesign()).toBe('answer')
   expect(await saveDesign(change)).toBe('answer')

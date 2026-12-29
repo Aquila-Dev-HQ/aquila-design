@@ -122,7 +122,7 @@ class DesignEditorIT {
         JsonNode design = get();
 
         assertThat(design.propertyNames()).containsExactlyInAnyOrder("readable", "problems", "content", "file",
-                "values", "colors", "definitions", "fonts", "fontProblems", "fontsChanged");
+                "fingerprint", "values", "colors", "definitions", "fonts", "fontProblems", "fontsChanged");
         assertThat(design.get("readable").asBoolean()).isTrue();
         assertThat(design.get("problems").isEmpty()).isTrue();
         assertThat(design.get("content").isNull()).isTrue();
@@ -156,7 +156,11 @@ class DesignEditorIT {
         HttpResponse<String> response = admin.put(DESIGN, body(values));
 
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
-        assertThat(JSON.readTree(response.body())).isEqualTo(JSON.readTree("{\"compiled\": true, \"output\": \"\"}"));
+        JsonNode result = JSON.readTree(response.body());
+        assertThat(result.propertyNames()).containsExactlyInAnyOrder("compiled", "output", "fingerprint");
+        assertThat(result.get("compiled").asBoolean()).isTrue();
+        assertThat(result.get("output").asString()).isEmpty();
+        assertThat(result.get("fingerprint")).isEqualTo(get().get("fingerprint"));
         assertThat(valuesFile()).content().contains("$color-primary: #112233,");
         assertThat(site.resolve(MARKER)).exists();
         assertThat(get().get("values").get("color-primary").asString()).isEqualTo("#112233");
@@ -169,8 +173,95 @@ class DesignEditorIT {
         HttpResponse<String> response = admin.put(DESIGN, body(defaults()));
 
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
-        assertThat(JSON.readTree(response.body()))
-                .isEqualTo(JSON.readTree("{\"compiled\": false, \"output\": \"Sass says no\\n\"}"));
+        JsonNode result = JSON.readTree(response.body());
+        assertThat(result.get("compiled").asBoolean()).isFalse();
+        assertThat(result.get("output").asString()).isEqualTo("Sass says no\n");
+        assertThat(valuesFile()).exists();
+
+        // The same screen saves again once the cause is gone.
+        wrapper("echo built > " + MARKER);
+        response = admin.put(DESIGN,
+                "{\"fingerprint\": " + result.get("fingerprint") + ", \"values\": " + defaults() + "}");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(JSON.readTree(response.body()).get("compiled").asBoolean()).isTrue();
+    }
+
+    @Test
+    void aScreenSavesTwiceInARow() throws Exception {
+        String fingerprint = get().get("fingerprint").asString();
+        assertThat(fingerprint).as("no file yet").isEqualTo("none");
+
+        for (String space : List.of("10px", "12px")) {
+            ObjectNode values = defaults();
+            values.put("space", space);
+            HttpResponse<String> response = admin.put(DESIGN,
+                    "{\"fingerprint\": \"" + fingerprint + "\", \"values\": " + values + "}");
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+            assertThat(valuesFile()).content().contains("$space: " + space);
+            fingerprint = JSON.readTree(response.body()).get("fingerprint").asString();
+        }
+    }
+
+    @Test
+    void refusesToOverwriteAFileThatChangedSinceItWasRead() throws Exception {
+        String beforeTheFile = body(defaults());
+        save(beforeTheFile);
+        delete(site.resolve(MARKER));
+        String written = Files.readString(valuesFile());
+        String beforeTheHand = body(defaults());
+        String byHand = written.replace("$colors: ()", "$colors: ('accent': red)") + "// mine\n";
+
+        for (String onDisk : List.of(byHand, written.replace("8px", "9px"))) {
+            Files.writeString(valuesFile(), onDisk);
+            for (String request : List.of(beforeTheFile, beforeTheHand)) {
+                HttpResponse<String> response = admin.put(DESIGN, request);
+
+                assertThat(response.statusCode()).as(response.body()).isEqualTo(409);
+                assertThat(JSON.readTree(response.body())).isEqualTo(JSON.readTree("""
+                        {"detail": "The values file has changed since it was read, so nothing was saved.",
+                         "problems": []}"""));
+                assertThat(valuesFile()).content().isEqualTo(onDisk);
+            }
+        }
+        // Also when the file is gone.
+        Files.delete(valuesFile());
+        assertThat(admin.put(DESIGN, beforeTheHand).statusCode()).isEqualTo(409);
+        assertNothingWritten();
+    }
+
+    @Test
+    void refusesARequestThatDoesNotSayWhatWasRead() throws Exception {
+        for (String fingerprint : List.of("", "\"fingerprint\": null, ", "\"fingerprint\": 7, ",
+                "\"fingerprint\": {}, ")) {
+            HttpResponse<String> response = admin.put(DESIGN, "{" + fingerprint + "\"values\": " + defaults() + "}");
+
+            assertThat(errors(response).propertyNames()).as(fingerprint).containsExactly("fingerprint");
+        }
+        assertNothingWritten();
+    }
+
+    @Test
+    void saysWhereAFontFileOutsideAFamilysFolderBelongs() throws Exception {
+        font("Inter-Bold.woff2");
+
+        JsonNode design = get();
+
+        assertThat(design.get("fonts").size()).isEqualTo(3);
+        assertThat(design.get("fontProblems").valueStream().map(JsonNode::asString)).containsExactly(
+                "Inter-Bold.woff2 is not read; a font file belongs in a folder that is named after its font family.");
+        assertThat(design.get("fontsChanged").asBoolean()).isFalse();
+    }
+
+    @Test
+    void aBuildThatCannotRunIsAFailedCompile() throws Exception {
+        // The build takes its own output away.
+        wrapper("rm \"$(readlink /proc/$$/fd/1)\"");
+
+        HttpResponse<String> response = admin.put(DESIGN, body(defaults()));
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(JSON.readTree(response.body()).get("compiled").asBoolean()).isFalse();
+        assertThat(JSON.readTree(response.body()).get("output").asString()).contains("output could not be read");
         assertThat(valuesFile()).exists();
     }
 
@@ -194,8 +285,8 @@ class DesignEditorIT {
         values.remove("radius");
 
         HttpResponse<String> response = admin.put(DESIGN, """
-                {"values": %s, "colors": [{"name": "accent", "value": "x"}], "faces": {"no.woff2": {}}}"""
-                .formatted(values));
+                {%s, "colors": [{"name": "accent", "value": "x"}], "faces": {"no.woff2": {}}}"""
+                .formatted(read(values)));
 
         assertThat(errors(response).propertyNames()).containsExactlyInAnyOrder("space", "font-text", "colour",
                 "radius", "colors[0].value", "faces[no.woff2]");
@@ -205,7 +296,7 @@ class DesignEditorIT {
     @Test
     void aMalformedBodyIsNeverAServerError() throws Exception {
         font("Odd/Odd.woff2");
-        String values = defaults().toString();
+        String values = read(defaults());
         List<String> notJson = List.of("", "{", "values", "{\"values\": {}} more", "[".repeat(5000));
         Map<String, String> invalid = new TreeMap<>(Map.of(
                 "null", "values", "[]", "values", "\"values\"", "values", "7", "values", "{}", "values",
@@ -217,20 +308,20 @@ class DesignEditorIT {
         unset.putNull("radius-small");
         invalid.put(body(unset), "radius-small");
         for (String colours : List.of("null", "{}", "\"red\"")) {
-            invalid.put("{\"values\": " + values + ", \"colors\": " + colours + "}", "colors");
+            invalid.put("{" + values + ", \"colors\": " + colours + "}", "colors");
         }
         for (String colour : List.of("null", "7", "[]", "{}", "{\"name\": null, \"value\": null}",
                 "{\"name\": 7, \"value\": \"red\"}")) {
-            invalid.put("{\"values\": " + values + ", \"colors\": [" + colour + "]}", "colors[0].name");
+            invalid.put("{" + values + ", \"colors\": [" + colour + "]}", "colors[0].name");
         }
-        invalid.put("{\"values\": " + values + ", \"colors\": [{\"name\": \"accent\", \"value\": 7}]}",
+        invalid.put("{" + values + ", \"colors\": [{\"name\": \"accent\", \"value\": 7}]}",
                 "colors[0].value");
         for (String faces : List.of("null", "[]", "7", "\"x\"")) {
-            invalid.put("{\"values\": " + values + ", \"faces\": " + faces + "}", "faces");
+            invalid.put("{" + values + ", \"faces\": " + faces + "}", "faces");
         }
         for (String face : List.of("null", "7", "[]", "{}", "{\"weight\": null, \"style\": null}",
                 "{\"weight\": 700, \"style\": \"normal\"}", "{\"weight\": \"700\"}")) {
-            invalid.put("{\"values\": " + values + ", \"faces\": {\"Odd/Odd.woff2\": " + face + "}}",
+            invalid.put("{" + values + ", \"faces\": {\"Odd/Odd.woff2\": " + face + "}}",
                     "faces[Odd/Odd.woff2]");
         }
 
@@ -259,7 +350,9 @@ class DesignEditorIT {
         assertThat(design.get("colors").isNull()).isTrue();
         assertThat(response.statusCode()).isEqualTo(409);
         JsonNode conflict = JSON.readTree(response.body());
-        assertThat(conflict.propertyNames()).containsExactly("problems");
+        assertThat(conflict.propertyNames()).containsExactlyInAnyOrder("detail", "problems");
+        assertThat(conflict.get("detail").asString())
+                .isEqualTo("The values file cannot be read as design values, so nothing was saved.");
         assertThat(conflict.get("problems")).isEqualTo(design.get("problems"));
         assertThat(Files.readAllBytes(valuesFile())).isEqualTo(content);
         assertThat(site.resolve(MARKER)).doesNotExist();
@@ -304,7 +397,7 @@ class DesignEditorIT {
     @Test
     void savesASitesColour() throws Exception {
         HttpResponse<String> response = admin.put(DESIGN, """
-                {"values": %s, "colors": [{"name": "accent", "value": "#e07a1f"}]}""".formatted(defaults()));
+                {%s, "colors": [{"name": "accent", "value": "#e07a1f"}]}""".formatted(read(defaults())));
 
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         assertThat(valuesFile()).content().contains("$colors: ('accent': #e07a1f),");
@@ -314,7 +407,7 @@ class DesignEditorIT {
     @Test
     void rejectsASitesColourNamedAsABuiltIn() throws Exception {
         HttpResponse<String> response = admin.put(DESIGN, """
-                {"values": %s, "colors": [{"name": "primary", "value": "#e07a1f"}]}""".formatted(defaults()));
+                {%s, "colors": [{"name": "primary", "value": "#e07a1f"}]}""".formatted(read(defaults())));
 
         assertThat(errors(response).propertyNames()).containsExactly("colors[0].name");
         assertNothingWritten();
@@ -329,7 +422,7 @@ class DesignEditorIT {
         assertThat(errors(admin.put(DESIGN, body(values))).propertyNames()).containsExactly("font-text");
 
         HttpResponse<String> response = admin.put(DESIGN, """
-                {"values": %s, "faces": {"Odd/Odd.woff2": {"weight": "700", "style": "italic"}}}""".formatted(values));
+                {%s, "faces": {"Odd/Odd.woff2": {"weight": "700", "style": "italic"}}}""".formatted(read(values)));
 
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         assertThat(valuesFile()).content()
@@ -342,8 +435,8 @@ class DesignEditorIT {
     void keepsColoursAndPlacementsWhenTheRequestLeavesThemOut() throws Exception {
         font("Odd/Odd.woff2");
         assertThat(admin.put(DESIGN, """
-                {"values": %s, "colors": [{"name": "accent", "value": "red"}],
-                 "faces": {"Odd/Odd.woff2": {"weight": "300", "style": "normal"}}}""".formatted(defaults()))
+                {%s, "colors": [{"name": "accent", "value": "red"}],
+                 "faces": {"Odd/Odd.woff2": {"weight": "300", "style": "normal"}}}""".formatted(read(defaults())))
                 .statusCode()).isEqualTo(200);
         String saved = Files.readString(valuesFile());
 
@@ -472,7 +565,9 @@ class DesignEditorIT {
                 assertThat(System.nanoTime()).as("the first build started").isLessThan(giveUp);
                 Thread.sleep(10);
             }
-            Future<HttpResponse<String>> two = senders.submit(() -> admin.put(DESIGN, body(second)));
+            // The file is written before the build starts, so this one has read what the first one saved.
+            String afterTheFirst = body(second);
+            Future<HttpResponse<String>> two = senders.submit(() -> admin.put(DESIGN, afterTheFirst));
             // A GET does not wait for the build.
             get();
             assertThat(site.resolve("building")).exists();
@@ -495,7 +590,7 @@ class DesignEditorIT {
         for (String file : List.of("../../pom.xml", site.resolve("pom.xml").toString(),
                 site.resolve("src/main/resources/static/fonts/Odd/Odd.woff2").toString(), "Odd/../Odd/Odd.woff2")) {
             HttpResponse<String> response = admin.put(DESIGN,
-                    "{\"values\": " + defaults() + ", \"faces\": {\"" + file + "\": " + face + "}}");
+                    "{" + read(defaults()) + ", \"faces\": {\"" + file + "\": " + face + "}}");
 
             assertThat(errors(response).propertyNames()).containsExactly("faces[" + file + "]");
         }
@@ -510,7 +605,7 @@ class DesignEditorIT {
                 "{\"weight\": \"400); @import 'x'\", \"style\": \"normal\"}",
                 "{\"weight\": \"400\", \"style\": \"oblique\"}")) {
             HttpResponse<String> response = admin.put(DESIGN,
-                    "{\"values\": " + defaults() + ", \"faces\": {\"Odd/Odd.woff2\": " + face + "}}");
+                    "{" + read(defaults()) + ", \"faces\": {\"Odd/Odd.woff2\": " + face + "}}");
 
             assertThat(errors(response).propertyNames()).containsExactly("faces[Odd/Odd.woff2]");
         }
@@ -524,7 +619,7 @@ class DesignEditorIT {
         String face = "{\"weight\": \"400\", \"style\": \"normal\"}";
 
         HttpResponse<String> response = admin.put(DESIGN, """
-                {"values": %s, "faces": {"Odd/A.woff2": %s, "Odd/B.woff2": %s}}""".formatted(defaults(), face, face));
+                {%s, "faces": {"Odd/A.woff2": %s, "Odd/B.woff2": %s}}""".formatted(read(defaults()), face, face));
 
         assertThat(errors(response).propertyNames()).containsExactly("faces[Odd/B.woff2]");
         assertNothingWritten();
@@ -556,7 +651,7 @@ class DesignEditorIT {
         for (int i = 0; i < filesAndWeights.length; i += 2) {
             faces.putObject(filesAndWeights[i]).put("weight", filesAndWeights[i + 1]).put("style", "normal");
         }
-        return "{\"values\": " + defaults() + ", \"faces\": " + faces + "}";
+        return "{" + read(defaults()) + ", \"faces\": " + faces + "}";
     }
 
     private String baseUrl() {
@@ -576,7 +671,12 @@ class DesignEditorIT {
     }
 
     private static String body(ObjectNode values) {
-        return "{\"values\": " + values + "}";
+        return "{" + read(values) + "}";
+    }
+
+    /** What a screen sends that has read the values file as it is now: which file that was, and these values. */
+    private static String read(ObjectNode values) {
+        return "\"fingerprint\": \"" + new ValuesFile(valuesFile()).read().fingerprint() + "\", \"values\": " + values;
     }
 
     private static JsonNode errors(HttpResponse<String> response) {
