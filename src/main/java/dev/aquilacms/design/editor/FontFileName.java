@@ -14,6 +14,10 @@ import java.util.Set;
  * nothing. A word ends at a space, hyphen, underscore, dot, comma or bracket, between a letter and a digit, and before
  * a capital that follows a small letter. A word counts when it is made of known words and nothing else, as
  * {@code bolditalic} is.
+ *
+ * <p>Two words depend on what is beside them. {@code normal} is the style in names such as {@code 500-normal}, so it
+ * means 400 only when no other weight is named. {@code it} means italic only as a word directly after a weight, as in
+ * {@code BoldIt}.
  */
 final class FontFileName {
 
@@ -38,7 +42,7 @@ final class FontFileName {
 
     /**
      * The face that a file of a family is, going by its name. A variable font holds every weight; otherwise the last
-     * weight named is the one. A number in hundreds is a weight, unless it follows a {@code v} and so is a version.
+     * weight named is the one, {@code normal} aside. A number in hundreds is a weight, unless it follows a {@code v} and so is a version.
      *
      * @param familyName the name of the family's folder
      * @param fileName   the name of a {@code .woff2} file in it
@@ -54,12 +58,20 @@ final class FontFileName {
         String weight = null;
         boolean italic = false;
         boolean variable = false;
+        boolean normal = false;
+        boolean afterWeight = false;
         for (int i = 0; i < words.size(); i++) {
             String word = words.get(i);
             if (word.matches("[1-9]00")) {
-                if (i == 0 || !words.get(i - 1).equals("v")) {
+                afterWeight = i == 0 || !words.get(i - 1).equals("v");
+                if (afterWeight) {
                     weight = word;
                 }
+                continue;
+            }
+            if (word.equals("it")) {
+                italic |= afterWeight;
+                afterWeight = false;
                 continue;
             }
             List<String> known = List.of();
@@ -72,14 +84,21 @@ final class FontFileName {
                 i++;
             }
             for (String part : known) {
-                weight = WEIGHTS.getOrDefault(part, weight);
+                if (part.equals("normal")) {
+                    normal = true;
+                } else {
+                    weight = WEIGHTS.getOrDefault(part, weight);
+                }
                 italic |= ITALIC.contains(part);
                 variable |= VARIABLE.contains(part);
             }
+            afterWeight = !known.isEmpty() && WEIGHTS.containsKey(known.getLast());
         }
 
         if (variable) {
             weight = VARIABLE_WEIGHT;
+        } else if (weight == null && normal) {
+            weight = WEIGHTS.get("normal");
         }
         if (weight == null && !italic) {
             return Optional.empty();

@@ -127,6 +127,24 @@ class FontFileNameTest {
         assertFace("Brand", "InterVF", "100 900", "normal");
     }
 
+    @Test
+    void normalIsAStyleWhenAWeightIsNamed() {
+        assertFace("Brand", "roboto-latin-500-normal", "500", "normal");
+        assertFace("Brand", "roboto-latin-ext-700-normal", "700", "normal");
+        assertFace("Brand", "roboto-latin-400-normal", "400", "normal");
+        assertFace("Brand", "Inter-Normal", "400", "normal");
+        assertFace("Brand", "roboto-latin-500-italic", "500", "italic");
+    }
+
+    @Test
+    void itAfterAWeightIsItalic() {
+        assertFace("Brand", "SourceSans3-BoldIt", "700", "italic");
+        assertFace("Brand", "SourceSans3-SemiboldIt", "600", "italic");
+        assertFace("Brand", "SourceSans3-ExtraLightIt", "200", "italic");
+        assertThat(FontFileName.read("Brand", "SourceSans3-It.woff2")).isEmpty();
+        assertFace("Brand", "Brand-Itself-Bold", "700", "normal");
+    }
+
     private static void assertFace(String family, String name, String weight, String style) {
         String file = name + ".woff2";
         assertThat(FontFileName.read(family, file)).as(file)
