@@ -45,7 +45,7 @@ class FontFileNameTest {
         for (int weight = 100; weight <= 900; weight += 100) {
             assertFace("Inter", "inter-v13-latin-" + weight, Integer.toString(weight), "normal");
         }
-        // A word says more than a number.
+        // The last weight named wins, here a word after a number.
         assertFace("Inter", "Inter-700-Light", "300", "normal");
         for (String name : new String[] {"Inter-1000", "Inter-2700", "Inter-000", "Inter-450", "inter-v13"}) {
             assertThat(FontFileName.read("Inter", name + ".woff2")).as(name).isEmpty();
@@ -83,6 +83,48 @@ class FontFileNameTest {
     void theExtensionAndTheCaseDoNotMatter() {
         assertThat(FontFileName.read("Inter", "INTER-BOLDITALIC.WOFF2"))
                 .contains(new FontFace("700", "italic", "Inter/INTER-BOLDITALIC.WOFF2"));
+    }
+
+    @Test
+    void aWeightWordInsideAnotherWordSaysNothing() {
+        assertFace("Brand", "Blackadder-Bold", "700", "normal");
+        assertFace("Brand", "Lighthouse-Bold", "700", "normal");
+        assertFace("Brand", "Normalidad-Bold", "700", "normal");
+        assertThat(FontFileName.read("Brand", "Boldonse.woff2")).isEmpty();
+    }
+
+    @Test
+    void theLastWeightWordWins() {
+        assertFace("Brand", "BlackOpsOne-Regular", "400", "normal");
+        assertFace("Brand", "Brand-Light-700", "700", "normal");
+        // A variable font holds every weight, whatever else its name says.
+        assertFace("Brand", "Brand-Variable-Bold", "100 900", "normal");
+    }
+
+    @Test
+    void italInsideAnotherWordIsNotItalic() {
+        assertFace("Brand", "Digital-Regular", "400", "normal");
+        assertThat(FontFileName.read("Brand", "Capital.woff2")).isEmpty();
+    }
+
+    @Test
+    void aNumberAfterVIsAVersion() {
+        assertThat(FontFileName.read("Brand", "font-v300-latin.woff2")).isEmpty();
+        // Nor is a size a weight.
+        assertFace("Brand", "Inter_18pt-Bold", "700", "normal");
+    }
+
+    @Test
+    void wordsRunTogetherAreRead() {
+        assertFace("Brand", "inter-semibolditalic", "600", "italic");
+        assertFace("Brand", "Inter-Extra-Light", "200", "normal");
+        assertFace("Brand", "Inter-Semi-bolditalic", "600", "italic");
+    }
+
+    @Test
+    void aDownloadedVariableFontNameIsRead() {
+        assertFace("Brand", "Inter-Italic-VariableFont_opsz,wght", "100 900", "italic");
+        assertFace("Brand", "InterVF", "100 900", "normal");
     }
 
     private static void assertFace(String family, String name, String weight, String style) {

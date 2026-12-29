@@ -1,48 +1,86 @@
 package dev.aquilacms.design.editor;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.Set;
 
-/** Reads the weight and the style of a font from its file's name, as font files are commonly named when downloaded. */
+/**
+ * Reads the weight and the style of a font from its file's name, as font files are commonly named when downloaded.
+ *
+ * <p>The name is read word by word, so that a weight inside another word, such as the black of Blackadder, says
+ * nothing. A word ends at a space, hyphen, underscore, dot, comma or bracket, between a letter and a digit, and before
+ * a capital that follows a small letter. A word counts when it is made of known words and nothing else, as
+ * {@code bolditalic} is.
+ */
 final class FontFileName {
 
     private static final String SUFFIX = ".woff2";
     private static final String VARIABLE_WEIGHT = "100 900";
+    private static final String SEPARATORS = " -_.,()[]{}";
 
-    private static final Pattern VARIABLE = Pattern.compile("variable|wght|(?<![a-z])vf(?![a-z])");
-    // The longest words first, so that "extrabold" is not read as "bold".
-    private static final List<Map.Entry<Pattern, String>> WORDS = List.of(
-            word("extra[ _-]?light", "200"), word("ultra[ _-]?light", "200"),
-            word("extra[ _-]?bold", "800"), word("ultra[ _-]?bold", "800"),
-            word("semi[ _-]?bold", "600"), word("demi[ _-]?bold", "600"), word("hairline", "100"),
-            word("regular", "400"), word("normal", "400"), word("medium", "500"),
-            word("black", "900"), word("heavy", "900"), word("light", "300"),
-            word("thin", "100"), word("bold", "700"));
-    private static final Pattern HUNDREDS = Pattern.compile("(?<![0-9])[1-9]00(?![0-9])");
+    private static final Map<String, String> WEIGHTS = Map.ofEntries(
+            Map.entry("thin", "100"), Map.entry("hairline", "100"),
+            Map.entry("extralight", "200"), Map.entry("ultralight", "200"),
+            Map.entry("light", "300"), Map.entry("regular", "400"), Map.entry("normal", "400"),
+            Map.entry("medium", "500"), Map.entry("semibold", "600"), Map.entry("demibold", "600"),
+            Map.entry("bold", "700"), Map.entry("extrabold", "800"), Map.entry("ultrabold", "800"),
+            Map.entry("black", "900"), Map.entry("heavy", "900"));
+    private static final Set<String> ITALIC = Set.of("italic", "ital");
+    private static final Set<String> VARIABLE = Set.of("variable", "wght", "vf");
+    // The first halves of the compound weights, which may be written as a word of their own.
+    private static final Set<String> FIRST_HALVES = Set.of("extra", "ultra", "semi", "demi");
 
     private FontFileName() {
     }
 
     /**
-     * The face that a file of a family is, going by its name.
+     * The face that a file of a family is, going by its name. A variable font holds every weight; otherwise the last
+     * weight named is the one. A number in hundreds is a weight, unless it follows a {@code v} and so is a version.
      *
      * @param familyName the name of the family's folder
      * @param fileName   the name of a {@code .woff2} file in it
      * @return empty when the name gives neither a weight nor italic
      */
     static Optional<FontFace> read(String familyName, String fileName) {
-        String name = fileName.toLowerCase(Locale.ROOT);
-        if (name.endsWith(SUFFIX)) {
+        String name = fileName;
+        if (name.regionMatches(true, name.length() - SUFFIX.length(), SUFFIX, 0, SUFFIX.length())) {
             name = name.substring(0, name.length() - SUFFIX.length());
         }
-        name = withoutFamily(name, familyName.toLowerCase(Locale.ROOT));
-        // Also found in "italic".
-        boolean italic = name.contains("ital");
-        String weight = weight(name);
+        List<String> words = words(withoutFamily(name, familyName.toLowerCase(Locale.ROOT)));
+
+        String weight = null;
+        boolean italic = false;
+        boolean variable = false;
+        for (int i = 0; i < words.size(); i++) {
+            String word = words.get(i);
+            if (word.matches("[1-9]00")) {
+                if (i == 0 || !words.get(i - 1).equals("v")) {
+                    weight = word;
+                }
+                continue;
+            }
+            List<String> known = List.of();
+            if (FIRST_HALVES.contains(word) && i + 1 < words.size()) {
+                known = knownWords(word + words.get(i + 1));
+            }
+            if (known.isEmpty()) {
+                known = knownWords(word);
+            } else {
+                i++;
+            }
+            for (String part : known) {
+                weight = WEIGHTS.getOrDefault(part, weight);
+                italic |= ITALIC.contains(part);
+                variable |= VARIABLE.contains(part);
+            }
+        }
+
+        if (variable) {
+            weight = VARIABLE_WEIGHT;
+        }
         if (weight == null && !italic) {
             return Optional.empty();
         }
@@ -50,23 +88,52 @@ final class FontFileName {
                 familyName + "/" + fileName));
     }
 
-    /** The weight the name gives, or null. */
-    private static String weight(String name) {
-        if (VARIABLE.matcher(name).find()) {
-            return VARIABLE_WEIGHT;
-        }
-        for (Map.Entry<Pattern, String> word : WORDS) {
-            if (word.getKey().matcher(name).find()) {
-                return word.getValue();
+    /** The words of a name, in small letters. */
+    private static List<String> words(String name) {
+        List<String> words = new ArrayList<>();
+        int start = 0;
+        for (int i = 0; i <= name.length(); i++) {
+            boolean separator = i < name.length() && SEPARATORS.indexOf(name.charAt(i)) >= 0;
+            if (i == name.length() || separator || i > start && startsWord(name.charAt(i - 1), name.charAt(i))) {
+                if (i > start) {
+                    words.add(name.substring(start, i).toLowerCase(Locale.ROOT));
+                }
+                start = separator ? i + 1 : i;
             }
         }
-        Matcher number = HUNDREDS.matcher(name);
-        return number.find() ? number.group() : null;
+        return words;
+    }
+
+    private static boolean startsWord(char before, char c) {
+        return Character.isLowerCase(before) && Character.isUpperCase(c)
+                || Character.isLetter(before) && Character.isDigit(c)
+                || Character.isDigit(before) && Character.isLetter(c);
+    }
+
+    /** The known words that a word is made of, or none if any of it is left over. */
+    private static List<String> knownWords(String word) {
+        for (Set<String> kind : List.of(WEIGHTS.keySet(), ITALIC, VARIABLE)) {
+            for (String known : kind) {
+                if (!word.startsWith(known)) {
+                    continue;
+                }
+                if (word.length() == known.length()) {
+                    return List.of(known);
+                }
+                List<String> rest = knownWords(word.substring(known.length()));
+                if (!rest.isEmpty()) {
+                    List<String> all = new ArrayList<>(rest);
+                    all.addFirst(known);
+                    return all;
+                }
+            }
+        }
+        return List.of();
     }
 
     /**
      * The name without the family's name at its beginning, so that a word in that, such as the Black of Black Ops One,
-     * is not taken for a weight. Spaces, hyphens and underscores are ignored in finding it.
+     * is not taken for a weight. Case, spaces, hyphens and underscores are ignored in finding it.
      */
     private static String withoutFamily(String name, String family) {
         int end = 0;
@@ -77,7 +144,7 @@ final class FontFileName {
             while (end < name.length() && isSeparator(name.charAt(end))) {
                 end++;
             }
-            if (end == name.length() || name.charAt(end) != expected) {
+            if (end == name.length() || Character.toLowerCase(name.charAt(end)) != expected) {
                 return name;
             }
             end++;
@@ -87,9 +154,5 @@ final class FontFileName {
 
     private static boolean isSeparator(char c) {
         return c == ' ' || c == '-' || c == '_';
-    }
-
-    private static Map.Entry<Pattern, String> word(String pattern, String weight) {
-        return Map.entry(Pattern.compile(pattern), weight);
     }
 }
