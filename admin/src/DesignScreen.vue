@@ -152,10 +152,18 @@ const groups = computed(() => {
   }))
 })
 
-/** The built-in fonts, then the families of the folder that have a face. */
+/**
+ * The built-in fonts, then the families of the folder that have a face, or are being given one here: the server takes
+ * the placing and the choice in one save.
+ */
 const choices = computed(() =>
   (design.value?.fonts ?? [])
-    .filter((font) => font.builtIn || font.faces.length > 0)
+    .filter(
+      (font) =>
+        font.builtIn ||
+        font.faces.length > 0 ||
+        font.unplaced.some((file) => form.value.faces[file]?.weight && form.value.faces[file]?.style),
+    )
     .map((font) => ({ label: font.label, value: font.key })),
 )
 

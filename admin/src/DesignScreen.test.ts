@@ -429,6 +429,23 @@ describe('DesignScreen', () => {
     expect(button(w, 'Save').attributes('disabled')).toBeDefined()
   })
 
+  it('aFamilyPlacedByHandCanBeChosenAndSavedAtOnce', async () => {
+    const w = await open(design({ fonts: folderFonts() }))
+    const odd = () => w.get('[data-file="Odd/Odd.woff2"]')
+    const offered = () => box(w, 'Text font').findAll('option').map((o) => o.text())
+
+    await box(odd(), 'Weight').setValue('400')
+    expect(offered()).not.toContain('Odd')
+    await box(odd(), 'Style').setValue('normal')
+    expect(offered()).toContain('Odd')
+    await box(w, 'Text font').setValue('Odd')
+    await save(w)
+
+    expect(sent().values['font-text']).toBe('Odd')
+    expect(sent().faces['Odd/Odd.woff2']).toEqual({ weight: '400', style: 'normal' })
+    expect(api.mock.calls.filter(([method]) => method === 'PUT')).toHaveLength(1)
+  })
+
   it('aFamilyWithoutAFaceIsNotInTheDropDown', async () => {
     const w = await open(design({ fonts: folderFonts(), fontProblems: ['Legacy is not read.'] }))
 
