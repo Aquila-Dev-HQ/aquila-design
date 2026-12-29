@@ -1,0 +1,68 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Anybody can open a pull request, and it runs this workflow with their code: the workflow may read the repository and
+# nothing else.
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+# The repositories are checked out next to each other, as on a developer's machine.
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: aquila-design
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@v7.0.1
+        with:
+          path: aquila-design
+          persist-credentials: false
+
+      - name: Find the version of the platform
+        id: platform
+        run: |
+          ref=$(.github/scripts/platform-ref.sh)
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the platform
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: Aquila-Dev-HQ/aquila-cms
+          ref: ${{ steps.platform.outputs.ref }}
+          path: aquila-cms
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # The platform has its own workflow for its tests.
+      - name: Install the platform
+        working-directory: aquila-cms
+        run: mvn -B -DskipTests -DskipITs install
+
+      # Runs all tests.
+      - name: Build and test
+        run: mvn -B verify
+
+      # Some of these tests skip themselves for a user who may read or write anything, which the runner's user may not.
+      - name: Check that no test of the editor was skipped
+        run: |
+          .github/scripts/check-tests-ran.sh target/surefire-reports/TEST-dev.aquilacms.design.editor.SiteSourceTest.xml
+          .github/scripts/check-tests-ran.sh target/failsafe-reports/TEST-dev.aquilacms.design.editor.DesignEditorIT.xml
