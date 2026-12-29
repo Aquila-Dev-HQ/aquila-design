@@ -32,4 +32,16 @@ public class DesignEditorConfiguration {
     FontFolder aquilaDesignFontFolder(SiteSource source) {
         return new FontFolder(source.fontsDirectory());
     }
+
+    @Bean
+    SassCompiler aquilaDesignSassCompiler(SiteSource source) {
+        return new SassCompiler(source);
+    }
+
+    // A @Bean of a @RestController class is mapped like any controller: a site scans only its own packages.
+    @Bean
+    DesignEditorController aquilaDesignEditorController(SiteSource source, ValuesFile values, FontFolder fonts,
+            SassCompiler compiler) {
+        return new DesignEditorController(source, values, fonts, compiler);
+    }
 }

@@ -1,0 +1,227 @@
+package dev.aquilacms.design.editor;
+
+import dev.aquilacms.design.editor.ValuesFile.Reading;
+import dev.aquilacms.design.editor.ValuesFile.Unreadable;
+import dev.aquilacms.design.editor.ValuesFile.Values;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * What the Design screen reads and saves. A save writes the site's values file, and nothing else, and compiles it. It
+ * needs a logged-in admin and the CSRF token without saying so here: the CMS's security chain covers every URL under
+ * /cms.
+ */
+@RestController
+@RequestMapping("/cms/api/admin/design")
+public class DesignEditorController {
+
+    /**
+     * The answer to a GET.
+     *
+     * @param readable     whether the values file can be read as values
+     * @param problems     why it cannot
+     * @param content      the file's text when it cannot, otherwise null
+     * @param file         the values file, in the site's folder
+     * @param values       the values by name; null when the file cannot be read
+     * @param colors       the site's own colours; null when the file cannot be read
+     * @param definitions  the values a site can set
+     * @param fonts        the built-in fonts and the families of the fonts folder
+     * @param fontProblems what is wrong with the folders that are not families
+     */
+    record Design(boolean readable, List<String> problems, String content, String file, Map<String, String> values,
+            List<NamedColour> colors, List<ValueDefinition> definitions, List<Font> fonts, List<String> fontProblems) {
+    }
+
+    /** One font; it can be chosen when it is built in or has a face. */
+    record Font(String key, String label, boolean builtIn, List<FontFace> faces, List<String> unplaced,
+            List<String> problems) {
+    }
+
+    /** Why a request was not saved, by what in it is wrong. */
+    record Errors(Map<String, String> errors) {
+    }
+
+    /** Why the values file must not be overwritten. */
+    record Conflict(List<String> problems) {
+    }
+
+    private final SiteSource site;
+    private final ValuesFile valuesFile;
+    private final FontFolder fontFolder;
+    private final SassCompiler compiler;
+
+    public DesignEditorController(SiteSource site, ValuesFile valuesFile, FontFolder fontFolder,
+            SassCompiler compiler) {
+        this.site = site;
+        this.valuesFile = valuesFile;
+        this.fontFolder = fontFolder;
+        this.compiler = compiler;
+    }
+
+    @GetMapping
+    Design read() {
+        Reading reading = valuesFile.read();
+        Values values = reading instanceof Values read ? read : null;
+        Unreadable unreadable = reading instanceof Unreadable not ? not : null;
+
+        List<Font> fonts = new ArrayList<>();
+        FontFolder.BUILT_IN_FONTS.forEach(
+                (key, label) -> fonts.add(new Font(key, label, true, List.of(), List.of(), List.of())));
+        List<String> fontProblems = new ArrayList<>();
+        Map<String, FontFace> placed = values == null ? Map.of() : placements(values.faces(), Map.of());
+        for (FontFamily family : fontFolder.families(placed)) {
+            // Without a font file there is no family to offer, only what is wrong with the folder.
+            if (family.faces().isEmpty() && family.unplaced().isEmpty() && !family.problems().isEmpty()) {
+                fontProblems.addAll(family.problems());
+            } else {
+                fonts.add(new Font(family.name(), family.name(), false, family.faces(), family.unplaced(),
+                        family.problems()));
+            }
+        }
+
+        return new Design(values != null,
+                unreadable == null ? List.of() : unreadable.problems(),
+                unreadable == null ? null : unreadable.content(),
+                site.directory().relativize(site.valuesFile()).toString().replace('\\', '/'),
+                values == null ? null : values.values(),
+                values == null ? null : values.colours(),
+                DesignValues.DEFINITIONS, fonts, fontProblems);
+    }
+
+    // The body is taken as plain JSON and checked by hand: bound to Java types, a number would pass for a text, and a
+    // wrong shape would be refused without saying where.
+    @PutMapping
+    ResponseEntity<Object> save(@RequestBody JsonNode body) {
+        Reading reading = valuesFile.read();
+        if (reading instanceof Unreadable unreadable) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(new Conflict(unreadable.problems()));
+        }
+        Values onDisk = (Values) reading;
+
+        Map<String, String> errors = new LinkedHashMap<>();
+        Map<String, String> values = requestedValues(body.path("values"), errors);
+        List<NamedColour> colours =
+                body.has("colors") ? requestedColours(body.get("colors"), errors) : onDisk.colours();
+        Map<String, FontFace> faces = body.has("faces") ? requestedFaces(body.get("faces"), errors) : Map.of();
+        List<FontFamily> families = fontFolder.families(placements(onDisk.faces(), faces));
+
+        checkFaces(faces, families, errors);
+        Set<String> fontKeys = new HashSet<>(FontFolder.BUILT_IN_FONTS.keySet());
+        families.stream().filter(family -> !family.faces().isEmpty()).forEach(family -> fontKeys.add(family.name()));
+        if (body.path("values").isObject()) {
+            DesignValues.validate(values, fontKeys).forEach(errors::putIfAbsent);
+        }
+        DesignValues.validateColours(colours).forEach(errors::putIfAbsent);
+        if (!errors.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(new Errors(errors));
+        }
+
+        valuesFile.write(values, colours, families);
+        return ResponseEntity.ok(compiler.compile());
+    }
+
+    /** The values that are texts; anything else is an error. */
+    private static Map<String, String> requestedValues(JsonNode json, Map<String, String> errors) {
+        Map<String, String> values = new LinkedHashMap<>();
+        if (!json.isObject()) {
+            errors.put("values", "must be an object of names and values");
+            return values;
+        }
+        json.properties().forEach(entry -> {
+            if (entry.getValue().isString()) {
+                values.put(entry.getKey(), entry.getValue().asString());
+            } else {
+                errors.put(entry.getKey(), "must be a text");
+            }
+        });
+        return values;
+    }
+
+    /** The colours as sent; what is not a text is left null, which the validation of colours refuses. */
+    private static List<NamedColour> requestedColours(JsonNode json, Map<String, String> errors) {
+        List<NamedColour> colours = new ArrayList<>();
+        if (!json.isArray()) {
+            errors.put("colors", "must be a list of colours");
+            return colours;
+        }
+        json.forEach(colour -> colours.add(new NamedColour(text(colour.path("name")), text(colour.path("value")))));
+        return colours;
+    }
+
+    /** The faces as sent, by file; a weight or style that is not a text is left null. */
+    private static Map<String, FontFace> requestedFaces(JsonNode json, Map<String, String> errors) {
+        Map<String, FontFace> faces = new LinkedHashMap<>();
+        if (!json.isObject()) {
+            errors.put("faces", "must be an object of font files and their faces");
+            return faces;
+        }
+        json.properties().forEach(entry -> faces.put(entry.getKey(), new FontFace(
+                text(entry.getValue().path("weight")), text(entry.getValue().path("style")), entry.getKey())));
+        return faces;
+    }
+
+    private static String text(JsonNode json) {
+        return json.isString() ? json.asString() : null;
+    }
+
+    /**
+     * The weight and style each file is to have: what the request says, and for the other files what the values file
+     * says, unless the request gives that weight and style of the family to another file.
+     */
+    private static Map<String, FontFace> placements(List<FontFace> onDisk, Map<String, FontFace> requested) {
+        Map<String, FontFace> wellFormed = requested.entrySet().stream()
+                .filter(entry -> entry.getValue().hasWeightAndStyle())
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        Set<String> taken = wellFormed.values().stream().map(DesignEditorController::slot).collect(Collectors.toSet());
+        Map<String, FontFace> placed = new HashMap<>();
+        onDisk.stream().filter(face -> !taken.contains(slot(face))).forEach(face -> placed.put(face.file(), face));
+        placed.putAll(wellFormed);
+        return placed;
+    }
+
+    /**
+     * Refuses a face for what is not a font file of the folder, one that is not a weight and a style, and a second one
+     * with the same weight and style in a family. The files are only compared with those found, never opened.
+     */
+    private static void checkFaces(Map<String, FontFace> requested, List<FontFamily> families,
+            Map<String, String> errors) {
+        Set<String> found = new HashSet<>();
+        for (FontFamily family : families) {
+            family.faces().forEach(face -> found.add(face.file()));
+            found.addAll(family.unplaced());
+        }
+        Map<String, String> used = new HashMap<>();
+        requested.forEach((file, face) -> {
+            String key = "faces[" + file + "]";
+            if (!found.contains(file)) {
+                errors.put(key, "is not a .woff2 file of the fonts folder");
+            } else if (!face.hasWeightAndStyle()) {
+                errors.put(key, "needs a weight of 100 to 900 in hundreds or 100 900, and a style of normal or italic");
+            } else {
+                String other = used.putIfAbsent(slot(face), file);
+                if (other != null) {
+                    errors.put(key, "has the same weight and style as " + other);
+                }
+            }
+        });
+    }
+
+    /** The family, weight and style of a face: only one file can have each. */
+    private static String slot(FontFace face) {
+        return face.file().substring(0, face.file().indexOf('/') + 1) + face.weight() + " " + face.style();
+    }
+}

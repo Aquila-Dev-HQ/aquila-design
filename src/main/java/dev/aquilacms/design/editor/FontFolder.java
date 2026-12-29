@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -21,7 +22,8 @@ import java.util.stream.Stream;
  */
 public final class FontFolder {
 
-    private static final Set<String> BUILT_IN_FONTS = Set.of("system-sans", "system-serif", "system-mono");
+    /** The fonts that need no folder: what each is called on the screen, by key, in the order they are offered. */
+    static final Map<String, String> BUILT_IN_FONTS = builtInFonts();
     // Narrower than what a font's key may be: no underscore and no full stop.
     private static final Pattern FAMILY_CHARACTERS = Pattern.compile("[\\p{L}\\p{N} -]+");
     // What could end the quoted Sass string a file name is written in or start interpolation in it, and what would
@@ -55,7 +57,7 @@ public final class FontFolder {
             } else if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
                 // A file beside the family folders belongs to no family.
                 continue;
-            } else if (BUILT_IN_FONTS.contains(name)) {
+            } else if (BUILT_IN_FONTS.containsKey(name)) {
                 families.add(refused(name, "has the name of a built-in font; give the folder another name."));
             } else if (!isFamilyName(name)) {
                 families.add(refused(name, "must be named with letters, digits, spaces and hyphens only,"
@@ -67,10 +69,18 @@ public final class FontFolder {
         return List.copyOf(families);
     }
 
+    private static Map<String, String> builtInFonts() {
+        Map<String, String> fonts = new LinkedHashMap<>();
+        fonts.put("system-sans", "System sans-serif");
+        fonts.put("system-serif", "System serif");
+        fonts.put("system-mono", "System monospace");
+        return Collections.unmodifiableMap(fonts);
+    }
+
     /** Whether a folder of this name can be a family. */
     static boolean isFamilyName(String name) {
         return FAMILY_CHARACTERS.matcher(name).matches() && DesignValues.FONT.matcher(name).matches()
-                && !BUILT_IN_FONTS.contains(name);
+                && !BUILT_IN_FONTS.containsKey(name);
     }
 
     /** Whether this is the name of a {@code .woff2} file that can be written into Sass. */

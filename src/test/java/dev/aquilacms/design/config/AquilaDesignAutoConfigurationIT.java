@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.aquilacms.cms.config.AquilaCmsAutoConfiguration;
 import dev.aquilacms.core.config.AquilaCoreAutoConfiguration;
 import dev.aquilacms.design.editor.DesignEditorConfiguration;
+import dev.aquilacms.design.editor.DesignEditorController;
 import dev.aquilacms.design.editor.FontFolder;
+import dev.aquilacms.design.editor.SassCompiler;
 import dev.aquilacms.design.editor.SiteSource;
 import dev.aquilacms.design.editor.SiteSourceTest;
 import dev.aquilacms.design.editor.ValuesFile;
@@ -34,7 +36,8 @@ class AquilaDesignAutoConfigurationIT {
 
     private static final String ENABLED = "aquila.design.editor.enabled=true";
     private static final Class<?>[] EDITOR =
-            {DesignEditorConfiguration.class, SiteSource.class, ValuesFile.class, FontFolder.class};
+            {DesignEditorConfiguration.class, SiteSource.class, ValuesFile.class, FontFolder.class,
+                    SassCompiler.class, DesignEditorController.class};
 
     @TempDir
     Path folder;

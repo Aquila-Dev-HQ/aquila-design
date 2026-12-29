@@ -1,0 +1,492 @@
+package dev.aquilacms.design.editor;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+
+import com.example.designapp.DesignApp;
+import dev.aquilacms.design.AdminSession;
+import java.io.IOException;
+import java.net.CookieManager;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/** The Design screen's two endpoints, on a started site whose source folder is a temporary one. */
+@SpringBootTest(classes = DesignApp.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"spring.datasource.url=jdbc:h2:mem:design;DB_CLOSE_DELAY=-1",
+                "spring.jpa.hibernate.ddl-auto=validate", "spring.jpa.open-in-view=false",
+                "spring.flyway.enabled=false",
+                "aquila.cms.admin.password-hash={bcrypt}$2a$10$N4OfTSUU.uJ07WHd1e.gHeRnIcj8vtdVVyXOt73eS8UEe8JER5uFa",
+                "aquila.cms.media.storage-path=target/test-media", "aquila.design.editor.enabled=true"})
+class DesignEditorIT {
+
+    private static final String DESIGN = "/cms/api/admin/design";
+    private static final String MARKER = "compiled.marker";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    @TempDir
+    static Path site;
+
+    @LocalServerPort
+    int port;
+
+    private AdminSession admin;
+
+    @DynamicPropertySource
+    static void siteDirectory(DynamicPropertyRegistry registry) {
+        registry.add("aquila.design.editor.site-directory", () -> {
+            try {
+                SiteSourceTest.sourceTree(site);
+            } catch (IOException e) {
+                throw new AssertionError(e);
+            }
+            return site.toString();
+        });
+    }
+
+    @BeforeEach
+    void freshSite() throws Exception {
+        delete(site.resolve("src/main/sass/_values.scss"));
+        delete(site.resolve("src/main/resources"));
+        delete(site.resolve(MARKER));
+        wrapper("echo built > " + MARKER);
+        admin = AdminSession.login(baseUrl());
+    }
+
+    @Test
+    void needsALogin() throws Exception {
+        HttpClient anonymous = HttpClient.newHttpClient();
+
+        HttpResponse<String> response = anonymous.send(HttpRequest.newBuilder(URI.create(baseUrl() + DESIGN)).build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(response.statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void needsTheCsrfToken() throws Exception {
+        CookieManager cookies = new CookieManager();
+        HttpClient client = HttpClient.newBuilder().cookieHandler(cookies).build();
+        client.send(HttpRequest.newBuilder(URI.create(baseUrl() + "/cms/api/admin/config")).build(),
+                HttpResponse.BodyHandlers.ofString());
+        String token = cookies.getCookieStore().getCookies().stream()
+                .filter(cookie -> cookie.getName().equals("CMS-XSRF-TOKEN"))
+                .findFirst().orElseThrow().getValue();
+        HttpResponse<String> login = client.send(
+                HttpRequest.newBuilder(URI.create(baseUrl() + "/cms/api/admin/login"))
+                        .header("Content-Type", "application/json").header("X-CMS-XSRF-TOKEN", token)
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"username\":\"admin\",\"password\":\"secret\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(login.statusCode()).isEqualTo(200);
+        assertThat(client.send(HttpRequest.newBuilder(URI.create(baseUrl() + DESIGN)).build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
+
+        HttpResponse<String> response = client.send(
+                HttpRequest.newBuilder(URI.create(baseUrl() + DESIGN)).header("Content-Type", "application/json")
+                        .PUT(HttpRequest.BodyPublishers.ofString(body(defaults()))).build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(response.statusCode()).isEqualTo(403);
+        assertThat(valuesFile()).doesNotExist();
+    }
+
+    @Test
+    void readsTheDefaultsWhenThereIsNoFile() throws Exception {
+        JsonNode design = get();
+
+        assertThat(design.propertyNames()).containsExactlyInAnyOrder("readable", "problems", "content", "file",
+                "values", "colors", "definitions", "fonts", "fontProblems");
+        assertThat(design.get("readable").asBoolean()).isTrue();
+        assertThat(design.get("problems").isEmpty()).isTrue();
+        assertThat(design.get("content").isNull()).isTrue();
+        assertThat(design.get("file").asString()).isEqualTo("src/main/sass/_values.scss");
+        assertThat(design.get("values").get("color-primary").asString()).isEqualTo("#2f5d8a");
+        assertThat(design.get("values").get("radius-small").asString()).isEmpty();
+        assertThat(design.get("values").size()).isEqualTo(DesignValues.DEFINITIONS.size());
+        assertThat(design.get("colors").isArray()).isTrue();
+        assertThat(design.get("colors").isEmpty()).isTrue();
+        assertThat(design.get("definitions").size()).isEqualTo(DesignValues.DEFINITIONS.size());
+        assertThat(design.get("definitions").get(0)).isEqualTo(JSON.readTree("""
+                {"name": "color-primary", "group": "colours", "label": "Primary", "kind": "colour",
+                 "defaultValue": "#2f5d8a", "optional": false}"""));
+        assertThat(design.get("definitions").valueStream().map(definition -> definition.get("kind").asString())
+                .distinct()).containsExactlyInAnyOrder("colour", "length", "number", "font", "shadow");
+        assertThat(design.get("fonts")).isEqualTo(JSON.readTree("""
+                [{"key": "system-sans", "label": "System sans-serif", "builtIn": true, "faces": [], "unplaced": [],
+                  "problems": []},
+                 {"key": "system-serif", "label": "System serif", "builtIn": true, "faces": [], "unplaced": [],
+                  "problems": []},
+                 {"key": "system-mono", "label": "System monospace", "builtIn": true, "faces": [], "unplaced": [],
+                  "problems": []}]"""));
+        assertThat(design.get("fontProblems").isEmpty()).isTrue();
+    }
+
+    @Test
+    void savesAndCompiles() throws Exception {
+        ObjectNode values = defaults();
+        values.put("color-primary", "#112233");
+
+        HttpResponse<String> response = admin.put(DESIGN, body(values));
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(JSON.readTree(response.body())).isEqualTo(JSON.readTree("{\"compiled\": true, \"output\": \"\"}"));
+        assertThat(valuesFile()).content().contains("$color-primary: #112233,");
+        assertThat(site.resolve(MARKER)).exists();
+        assertThat(get().get("values").get("color-primary").asString()).isEqualTo("#112233");
+    }
+
+    @Test
+    void keepsTheFileWhenItDoesNotCompile() throws Exception {
+        wrapper("echo 'Sass says no'; exit 1");
+
+        HttpResponse<String> response = admin.put(DESIGN, body(defaults()));
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(JSON.readTree(response.body()))
+                .isEqualTo(JSON.readTree("{\"compiled\": false, \"output\": \"Sass says no\\n\"}"));
+        assertThat(valuesFile()).exists();
+    }
+
+    @Test
+    void rejectsAValueThatCouldCloseTheMap() throws Exception {
+        ObjectNode values = defaults();
+        values.put("color-primary", "#fff); @import 'x'");
+
+        HttpResponse<String> response = admin.put(DESIGN, body(values));
+
+        assertThat(errors(response).propertyNames()).containsExactly("color-primary");
+        assertNothingWritten();
+    }
+
+    @Test
+    void reportsEveryErrorAtOnce() throws Exception {
+        ObjectNode values = defaults();
+        values.put("space", "8");
+        values.put("font-text", "Nowhere");
+        values.put("colour", "red");
+        values.remove("radius");
+
+        HttpResponse<String> response = admin.put(DESIGN, """
+                {"values": %s, "colors": [{"name": "accent", "value": "x"}], "faces": {"no.woff2": {}}}"""
+                .formatted(values));
+
+        assertThat(errors(response).propertyNames()).containsExactlyInAnyOrder("space", "font-text", "colour",
+                "radius", "colors[0].value", "faces[no.woff2]");
+        assertNothingWritten();
+    }
+
+    @Test
+    void aMalformedBodyIsNeverAServerError() throws Exception {
+        font("Odd/Odd.woff2");
+        String values = defaults().toString();
+        List<String> notJson = List.of("", "{", "values", "{\"values\": {}} more", "[".repeat(5000));
+        Map<String, String> invalid = new TreeMap<>(Map.of(
+                "null", "values", "[]", "values", "\"values\"", "values", "7", "values", "{}", "values",
+                "{\"values\": null}", "values", "{\"values\": []}", "values", "{\"values\": \"x\"}", "values"));
+        for (String wrong : List.of("null", "7", "true", "[]", "{}")) {
+            invalid.put(body(defaults()).replace("\"#2f5d8a\"", wrong), "color-primary");
+        }
+        ObjectNode unset = defaults();
+        unset.putNull("radius-small");
+        invalid.put(body(unset), "radius-small");
+        for (String colours : List.of("null", "{}", "\"red\"")) {
+            invalid.put("{\"values\": " + values + ", \"colors\": " + colours + "}", "colors");
+        }
+        for (String colour : List.of("null", "7", "[]", "{}", "{\"name\": null, \"value\": null}",
+                "{\"name\": 7, \"value\": \"red\"}")) {
+            invalid.put("{\"values\": " + values + ", \"colors\": [" + colour + "]}", "colors[0].name");
+        }
+        invalid.put("{\"values\": " + values + ", \"colors\": [{\"name\": \"accent\", \"value\": 7}]}",
+                "colors[0].value");
+        for (String faces : List.of("null", "[]", "7", "\"x\"")) {
+            invalid.put("{\"values\": " + values + ", \"faces\": " + faces + "}", "faces");
+        }
+        for (String face : List.of("null", "7", "[]", "{}", "{\"weight\": null, \"style\": null}",
+                "{\"weight\": 700, \"style\": \"normal\"}", "{\"weight\": \"700\"}")) {
+            invalid.put("{\"values\": " + values + ", \"faces\": {\"Odd/Odd.woff2\": " + face + "}}",
+                    "faces[Odd/Odd.woff2]");
+        }
+
+        for (String body : notJson) {
+            assertThat(admin.put(DESIGN, body).statusCode()).as(body).isEqualTo(400);
+        }
+        for (Map.Entry<String, String> request : invalid.entrySet()) {
+            HttpResponse<String> response = admin.put(DESIGN, request.getKey());
+            assertThat(errors(response).propertyNames()).as(request.getKey()).contains(request.getValue());
+        }
+        assertNothingWritten();
+    }
+
+    @Test
+    void refusesToOverwriteAnUnreadableFile() throws Exception {
+        byte[] content = "@forward 'aquila/design/tokens' with ($space: 4px * 2);\n".getBytes(StandardCharsets.UTF_8);
+        Files.write(valuesFile(), content);
+
+        JsonNode design = get();
+        HttpResponse<String> response = admin.put(DESIGN, body(defaults()));
+
+        assertThat(design.get("readable").asBoolean()).isFalse();
+        assertThat(design.get("problems").isEmpty()).isFalse();
+        assertThat(design.get("content").asString()).isEqualTo(new String(content, StandardCharsets.UTF_8));
+        assertThat(design.get("values").isNull()).isTrue();
+        assertThat(design.get("colors").isNull()).isTrue();
+        assertThat(response.statusCode()).isEqualTo(409);
+        JsonNode conflict = JSON.readTree(response.body());
+        assertThat(conflict.propertyNames()).containsExactly("problems");
+        assertThat(conflict.get("problems")).isEqualTo(design.get("problems"));
+        assertThat(Files.readAllBytes(valuesFile())).isEqualTo(content);
+        assertThat(site.resolve(MARKER)).doesNotExist();
+    }
+
+    @Test
+    void writesOnlyTheValuesFile() throws Exception {
+        font("Inter/Inter-Bold.woff2");
+        Map<String, String> before = tree();
+
+        assertThat(admin.put(DESIGN, body(defaults())).statusCode()).isEqualTo(200);
+
+        Map<String, String> after = tree();
+        assertThat(after.keySet()).containsAll(before.keySet());
+        after.entrySet().removeIf(entry -> entry.getValue().equals(before.get(entry.getKey())));
+        assertThat(after.keySet()).containsExactlyInAnyOrder(MARKER, "src/main/sass/_values.scss");
+    }
+
+    @Test
+    void offersAFontFromTheFolder() throws Exception {
+        font("Inter/Inter-Bold.woff2");
+        font("Inter/Inter.woff2");
+        font("Bad_name/Bad-Regular.woff2");
+        font("Legacy/Legacy.ttf");
+
+        JsonNode design = get();
+
+        assertThat(design.get("fonts").size()).isEqualTo(4);
+        assertThat(design.get("fonts").get(3)).isEqualTo(JSON.readTree("""
+                {"key": "Inter", "label": "Inter", "builtIn": false,
+                 "faces": [{"file": "Inter/Inter-Bold.woff2", "weight": "700", "style": "normal"}],
+                 "unplaced": ["Inter/Inter.woff2"], "problems": []}"""));
+        assertThat(design.get("fontProblems").valueStream().map(JsonNode::asString))
+                .satisfiesExactly(problem -> assertThat(problem).startsWith("Bad_name "),
+                        problem -> assertThat(problem).startsWith("Legacy/Legacy.ttf "));
+        ObjectNode values = defaults();
+        values.put("font-text", "Inter");
+        assertThat(admin.put(DESIGN, body(values)).statusCode()).isEqualTo(200);
+        assertThat(valuesFile()).content().contains("$font-text: 'Inter',", "file: 'Inter/Inter-Bold.woff2'");
+    }
+
+    @Test
+    void savesASitesColour() throws Exception {
+        HttpResponse<String> response = admin.put(DESIGN, """
+                {"values": %s, "colors": [{"name": "accent", "value": "#e07a1f"}]}""".formatted(defaults()));
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(valuesFile()).content().contains("$colors: ('accent': #e07a1f),");
+        assertThat(get().get("colors")).isEqualTo(JSON.readTree("[{\"name\": \"accent\", \"value\": \"#e07a1f\"}]"));
+    }
+
+    @Test
+    void rejectsASitesColourNamedAsABuiltIn() throws Exception {
+        HttpResponse<String> response = admin.put(DESIGN, """
+                {"values": %s, "colors": [{"name": "primary", "value": "#e07a1f"}]}""".formatted(defaults()));
+
+        assertThat(errors(response).propertyNames()).containsExactly("colors[0].name");
+        assertNothingWritten();
+    }
+
+    @Test
+    void placesAFontFileByHand() throws Exception {
+        font("Odd/Odd.woff2");
+        assertThat(get().get("fonts").get(3).get("unplaced").get(0).asString()).isEqualTo("Odd/Odd.woff2");
+        ObjectNode values = defaults();
+        values.put("font-text", "Odd");
+        assertThat(errors(admin.put(DESIGN, body(values))).propertyNames()).containsExactly("font-text");
+
+        HttpResponse<String> response = admin.put(DESIGN, """
+                {"values": %s, "faces": {"Odd/Odd.woff2": {"weight": "700", "style": "italic"}}}""".formatted(values));
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(valuesFile()).content()
+                .contains("$font-families: ('Odd': ((weight: 700, style: italic, file: 'Odd/Odd.woff2'),)),");
+        assertThat(get().get("fonts").get(3).get("faces")).isEqualTo(JSON.readTree(
+                "[{\"file\": \"Odd/Odd.woff2\", \"weight\": \"700\", \"style\": \"italic\"}]"));
+    }
+
+    @Test
+    void keepsColoursAndPlacementsWhenTheRequestLeavesThemOut() throws Exception {
+        font("Odd/Odd.woff2");
+        assertThat(admin.put(DESIGN, """
+                {"values": %s, "colors": [{"name": "accent", "value": "red"}],
+                 "faces": {"Odd/Odd.woff2": {"weight": "300", "style": "normal"}}}""".formatted(defaults()))
+                .statusCode()).isEqualTo(200);
+        String saved = Files.readString(valuesFile());
+
+        HttpResponse<String> response = admin.put(DESIGN, body(defaults()));
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(valuesFile()).content().isEqualTo(saved).contains("'accent': red", "weight: 300");
+    }
+
+    @Test
+    void aPlacementOfTheRequestWinsOverTheFilesOwn() throws Exception {
+        font("Odd/A.woff2");
+        font("Odd/B.woff2");
+        String regular = "{\"weight\": \"400\", \"style\": \"normal\"}";
+        assertThat(admin.put(DESIGN, """
+                {"values": %s, "faces": {"Odd/A.woff2": %s}}""".formatted(defaults(), regular)).statusCode())
+                .isEqualTo(200);
+
+        HttpResponse<String> response = admin.put(DESIGN, """
+                {"values": %s, "faces": {"Odd/B.woff2": %s}}""".formatted(defaults(), regular));
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(valuesFile()).content().contains("file: 'Odd/B.woff2'").doesNotContain("Odd/A.woff2");
+    }
+
+    @Test
+    void rejectsAFaceForAFileOutsideTheFolder() throws Exception {
+        font("Odd/Odd.woff2");
+        String face = "{\"weight\": \"400\", \"style\": \"normal\"}";
+
+        for (String file : List.of("../../pom.xml", site.resolve("pom.xml").toString(),
+                site.resolve("src/main/resources/static/fonts/Odd/Odd.woff2").toString(), "Odd/../Odd/Odd.woff2")) {
+            HttpResponse<String> response = admin.put(DESIGN,
+                    "{\"values\": " + defaults() + ", \"faces\": {\"" + file + "\": " + face + "}}");
+
+            assertThat(errors(response).propertyNames()).containsExactly("faces[" + file + "]");
+        }
+        assertNothingWritten();
+    }
+
+    @Test
+    void rejectsAFaceWithAWeightThatDoesNotExist() throws Exception {
+        font("Odd/Odd.woff2");
+
+        for (String face : List.of("{\"weight\": \"450\", \"style\": \"normal\"}",
+                "{\"weight\": \"400); @import 'x'\", \"style\": \"normal\"}",
+                "{\"weight\": \"400\", \"style\": \"oblique\"}")) {
+            HttpResponse<String> response = admin.put(DESIGN,
+                    "{\"values\": " + defaults() + ", \"faces\": {\"Odd/Odd.woff2\": " + face + "}}");
+
+            assertThat(errors(response).propertyNames()).containsExactly("faces[Odd/Odd.woff2]");
+        }
+        assertNothingWritten();
+    }
+
+    @Test
+    void rejectsTwoFacesOfAFamilyAlike() throws Exception {
+        font("Odd/A.woff2");
+        font("Odd/B.woff2");
+        String face = "{\"weight\": \"400\", \"style\": \"normal\"}";
+
+        HttpResponse<String> response = admin.put(DESIGN, """
+                {"values": %s, "faces": {"Odd/A.woff2": %s, "Odd/B.woff2": %s}}""".formatted(defaults(), face, face));
+
+        assertThat(errors(response).propertyNames()).containsExactly("faces[Odd/B.woff2]");
+        assertNothingWritten();
+    }
+
+    @Test
+    void writesNothingWhenAFontFolderCannotBeListed() throws Exception {
+        font("Odd/Odd.woff2");
+        Path family = site.resolve("src/main/resources/static/fonts/Odd");
+        Files.setPosixFilePermissions(family, PosixFilePermissions.fromString("---------"));
+        try {
+            assumeFalse(Files.isReadable(family), "the user can read any folder");
+
+            assertThat(admin.put(DESIGN, body(defaults())).statusCode()).isEqualTo(500);
+            assertNothingWritten();
+        } finally {
+            Files.setPosixFilePermissions(family, PosixFilePermissions.fromString("rwxr-xr-x"));
+        }
+    }
+
+    private String baseUrl() {
+        return "http://localhost:" + port;
+    }
+
+    private JsonNode get() throws Exception {
+        HttpResponse<String> response = admin.get(DESIGN);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return JSON.readTree(response.body());
+    }
+
+    private static ObjectNode defaults() {
+        ObjectNode values = JSON.createObjectNode();
+        DesignValues.defaults().forEach(values::put);
+        return values;
+    }
+
+    private static String body(ObjectNode values) {
+        return "{\"values\": " + values + "}";
+    }
+
+    private static JsonNode errors(HttpResponse<String> response) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(422);
+        JsonNode body = JSON.readTree(response.body());
+        assertThat(body.propertyNames()).containsExactly("errors");
+        return body.get("errors");
+    }
+
+    private static Path valuesFile() {
+        return site.resolve("src/main/sass/_values.scss");
+    }
+
+    private static void assertNothingWritten() {
+        assertThat(valuesFile()).doesNotExist();
+        assertThat(site.resolve(MARKER)).doesNotExist();
+    }
+
+    private static void wrapper(String script) throws IOException {
+        Files.writeString(site.resolve("mvnw"), "#!/bin/sh\n" + script + "\n");
+    }
+
+    private static void font(String file) throws IOException {
+        Path path = site.resolve("src/main/resources/static/fonts").resolve(file);
+        Files.createDirectories(path.getParent());
+        Files.writeString(path, "font");
+    }
+
+    /** Every file under the site, with its content and when it was last changed. */
+    private static Map<String, String> tree() throws IOException {
+        Map<String, String> tree = new TreeMap<>();
+        try (Stream<Path> paths = Files.walk(site)) {
+            for (Path path : paths.filter(Files::isRegularFile).toList()) {
+                tree.put(site.relativize(path).toString(),
+                        Files.getLastModifiedTime(path) + " " + Files.readString(path));
+            }
+        }
+        return tree;
+    }
+
+    private static void delete(Path path) throws IOException {
+        if (Files.notExists(path)) {
+            return;
+        }
+        try (Stream<Path> paths = Files.walk(path)) {
+            for (Path each : paths.sorted(Comparator.reverseOrder()).toList()) {
+                Files.delete(each);
+            }
+        }
+    }
+}
