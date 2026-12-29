@@ -43,7 +43,13 @@ const incomplete = (font: Font, file: string) =>
       </ul>
       <div v-for="file in family.files" :key="file" class="file" :data-file="file" role="group" :aria-label="file">
         <p class="name">{{ file }}</p>
-        <p v-if="incomplete(family, file)" class="hint">Choose a weight and style for this file</p>
+        <p v-if="incomplete(family, file)" class="hint">
+          {{
+            family.clashed.includes(file)
+              ? 'Another file has this weight and style. Choose another, or remove one of the files.'
+              : 'Choose a weight and style for this file'
+          }}
+        </p>
         <div class="choices">
           <UFormField label="Weight" :error="errors[`faces[${file}]`]">
             <USelect

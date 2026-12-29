@@ -38,7 +38,7 @@ export const defaultValues = (): Record<string, string> =>
   Object.fromEntries(definitions().map((d) => [d.name, d.defaultValue]))
 
 export function design(changes: Partial<Design> = {}): Design {
-  const builtIn = (key: string, label: string) => ({ key, label, builtIn: true, faces: [], unplaced: [], problems: [] })
+  const builtIn = (key: string, label: string) => ({ key, label, builtIn: true, faces: [], unplaced: [], problems: [], clashed: [] })
   return {
     readable: true,
     problems: [],
@@ -61,8 +61,8 @@ export function folderFonts(): Design['fonts'] {
     {
       key: 'Inter', label: 'Inter', builtIn: false,
       faces: [{ weight: '700', style: 'normal', file: 'Inter/Inter-Bold.woff2' }],
-      unplaced: ['Inter/Inter.woff2'], problems: ['Inter has a problem.'],
+      unplaced: ['Inter/Inter.woff2'], problems: ['Inter has a problem.'], clashed: [],
     },
-    { key: 'Odd', label: 'Odd', builtIn: false, faces: [], unplaced: ['Odd/Odd.woff2'], problems: [] },
+    { key: 'Odd', label: 'Odd', builtIn: false, faces: [], unplaced: ['Odd/Odd.woff2'], problems: [], clashed: [] },
   ]
 }

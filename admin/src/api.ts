@@ -27,6 +27,8 @@ export interface Font {
   /** Files that have no weight and style yet. */
   unplaced: string[]
   problems: string[]
+  /** Those of the unplaced files that do say a weight and style, which another file has. */
+  clashed: string[]
 }
 
 export interface NamedColour {

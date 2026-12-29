@@ -32,3 +32,16 @@ it('lists unplaced files first, with the problems, and reports a choice', async 
 
   expect(w.emitted('change')).toEqual([['Inter/Inter.woff2', { weight: '100 900' }]])
 })
+
+it('says at a file that lost a clash what the matter is', () => {
+  const [inter] = folderFonts().filter((font) => font.key === 'Inter')
+  const faces = { 'Inter/Inter.woff2': { weight: '', style: '' }, 'Inter/Inter-Bold.woff2': { weight: '700', style: 'normal' } }
+  const w = mount(FontFiles, {
+    props: { fonts: [{ ...inter, clashed: ['Inter/Inter.woff2'] }], faces, errors: {}, problems: [] },
+    global: { components },
+  })
+  const lost = w.get('[data-file="Inter/Inter.woff2"]')
+
+  expect(lost.text()).toContain('Another file has this weight and style. Choose another, or remove one of the files.')
+  expect(lost.text()).not.toContain('Choose a weight and style for this file')
+})

@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
@@ -50,9 +51,13 @@ public class DesignEditorController {
             boolean fontsChanged) {
     }
 
-    /** One font; it can be chosen when it is built in or has a face. */
+    /**
+     * One font; it can be chosen when it is built in or has a face.
+     *
+     * @param clashed those of the unplaced files that do say a weight and style, which another file has
+     */
     record Font(String key, String label, boolean builtIn, List<FontFace> faces, List<String> unplaced,
-            List<String> problems) {
+            List<String> problems, List<String> clashed) {
     }
 
     /** Why a request was not saved, by what in it is wrong. */
@@ -86,7 +91,7 @@ public class DesignEditorController {
 
         List<Font> fonts = new ArrayList<>();
         FontFolder.BUILT_IN_FONTS.forEach(
-                (key, label) -> fonts.add(new Font(key, label, true, List.of(), List.of(), List.of())));
+                (key, label) -> fonts.add(new Font(key, label, true, List.of(), List.of(), List.of(), List.of())));
         List<String> fontProblems = new ArrayList<>();
         Map<String, FontFace> placed = values == null ? Map.of() : placements(values.faces(), Map.of());
         List<FontFamily> families = fontFolder.families(placed);
@@ -96,7 +101,7 @@ public class DesignEditorController {
                 fontProblems.addAll(family.problems());
             } else {
                 fonts.add(new Font(family.name(), family.name(), false, family.faces(), family.unplaced(),
-                        family.problems()));
+                        family.problems(), clashed(family, placed)));
             }
         }
 
@@ -107,6 +112,13 @@ public class DesignEditorController {
                 values == null ? null : values.values(),
                 values == null ? null : values.colours(),
                 DesignValues.DEFINITIONS, fonts, fontProblems, values != null && !declares(values, families));
+    }
+
+    /** The unplaced files that have a weight and style, by hand or by their name: another file has taken it. */
+    private static List<String> clashed(FontFamily family, Map<String, FontFace> placed) {
+        return family.unplaced().stream()
+                .filter(file -> placed.containsKey(file) || fromName(file).isPresent())
+                .toList();
     }
 
     /** Whether the values file declares the faces that a save would write for these families, in whatever order. */
@@ -251,10 +263,13 @@ public class DesignEditorController {
 
     /** Whether the face is only what the file's name says, and so was not chosen by hand. */
     private static boolean isFromName(FontFace face) {
-        int slash = face.file().indexOf('/');
-        return FontFileName.read(face.file().substring(0, slash), face.file().substring(slash + 1))
-                .filter(face::equals)
-                .isPresent();
+        return fromName(face.file()).filter(face::equals).isPresent();
+    }
+
+    /** The face that the name of this file of a family says, if it says one. */
+    private static Optional<FontFace> fromName(String file) {
+        int slash = file.indexOf('/');
+        return FontFileName.read(file.substring(0, slash), file.substring(slash + 1));
     }
 
     /** The family, weight and style of a face: only one file can have each. */

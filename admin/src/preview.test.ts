@@ -104,7 +104,7 @@ describe('previewProperties', () => {
 
 describe('fontFaceRules', () => {
   const font = (key: string, builtIn: boolean, faces: { weight: string; style: string; file: string }[]) =>
-    ({ key, label: key, builtIn, faces, unplaced: [], problems: [] })
+    ({ key, label: key, builtIn, faces, unplaced: [], problems: [], clashed: [] })
 
   it('loads each face of each family of the folder, and encodes the file name', () => {
     const rules = fontFaceRules([

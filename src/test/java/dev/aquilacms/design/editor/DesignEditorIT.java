@@ -140,11 +140,11 @@ class DesignEditorIT {
                 .distinct()).containsExactlyInAnyOrder("colour", "length", "number", "font", "shadow");
         assertThat(design.get("fonts")).isEqualTo(JSON.readTree("""
                 [{"key": "system-sans", "label": "System sans-serif", "builtIn": true, "faces": [], "unplaced": [],
-                  "problems": []},
+                  "problems": [], "clashed": []},
                  {"key": "system-serif", "label": "System serif", "builtIn": true, "faces": [], "unplaced": [],
-                  "problems": []},
+                  "problems": [], "clashed": []},
                  {"key": "system-mono", "label": "System monospace", "builtIn": true, "faces": [], "unplaced": [],
-                  "problems": []}]"""));
+                  "problems": [], "clashed": []}]"""));
         assertThat(design.get("fontProblems").isEmpty()).isTrue();
     }
 
@@ -291,7 +291,7 @@ class DesignEditorIT {
         assertThat(design.get("fonts").get(3)).isEqualTo(JSON.readTree("""
                 {"key": "Inter", "label": "Inter", "builtIn": false,
                  "faces": [{"file": "Inter/Inter-Bold.woff2", "weight": "700", "style": "normal"}],
-                 "unplaced": ["Inter/Inter.woff2"], "problems": []}"""));
+                 "unplaced": ["Inter/Inter.woff2"], "problems": [], "clashed": []}"""));
         assertThat(design.get("fontProblems").valueStream().map(JsonNode::asString))
                 .satisfiesExactly(problem -> assertThat(problem).startsWith("Bad_name "),
                         problem -> assertThat(problem).startsWith("Legacy/Legacy.ttf "));
@@ -401,6 +401,8 @@ class DesignEditorIT {
                 .containsExactly("Odd/Odd-Regular.woff2");
         assertThat(family.get("problems").valueStream().map(JsonNode::asString))
                 .singleElement().asString().contains("Odd/B.woff2", "Odd/Odd-Regular.woff2");
+        assertThat(family.get("clashed").valueStream().map(JsonNode::asString))
+                .containsExactly("Odd/Odd-Regular.woff2");
     }
 
     @Test
@@ -432,6 +434,21 @@ class DesignEditorIT {
 
     private boolean fontsChanged() throws Exception {
         return get().get("fontsChanged").asBoolean();
+    }
+
+    @Test
+    void saysWhichFilesLostAClash() throws Exception {
+        // Two names that say the same, and one that says nothing.
+        font("Odd/Odd-Regular.woff2");
+        font("Odd/OddRegular.woff2");
+        font("Odd/Odd.woff2");
+
+        JsonNode family = get().get("fonts").get(3);
+
+        assertThat(family.get("unplaced").valueStream().map(JsonNode::asString))
+                .containsExactly("Odd/Odd.woff2", "Odd/OddRegular.woff2");
+        assertThat(family.get("clashed").valueStream().map(JsonNode::asString))
+                .containsExactly("Odd/OddRegular.woff2");
     }
 
     @Test
