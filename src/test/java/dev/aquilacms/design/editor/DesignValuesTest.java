@@ -1,10 +1,12 @@
 package dev.aquilacms.design.editor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +14,8 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 class DesignValuesTest {
 
@@ -176,6 +180,58 @@ class DesignValuesTest {
         Map<String, String> values = DesignValues.defaults();
         values.remove("radius");
         assertThat(DesignValues.validate(values, FONTS)).containsOnlyKeys("radius");
+    }
+
+    /** The admin screen's tests read the same file, so that the preview takes what a save takes. */
+    @Test
+    void takesAndRefusesTheSamplesThatThePreviewDoes() throws IOException {
+        JsonNode samples;
+        try (InputStream in = getClass().getResourceAsStream("/value-samples.json")) {
+            samples = JsonMapper.builder().build().readTree(in);
+        }
+        assertThat(texts(samples.get("names"))).containsExactlyInAnyOrderElementsOf(ColourForm.NAMES);
+        for (Map.Entry<String, String> group : Map.of("colours", "color-primary", "shadows", "shadow").entrySet()) {
+            JsonNode both = samples.get(group.getKey());
+            for (String value : texts(both.get("accepted"))) {
+                assertThat(problemsWith(group.getValue(), value)).as(value).isEmpty();
+            }
+            for (String value : texts(both.get("refused"))) {
+                assertThat(problemsWith(group.getValue(), value)).as(value).containsOnlyKeys(group.getValue());
+            }
+        }
+    }
+
+    private static List<String> texts(JsonNode array) {
+        return array.valueStream().map(JsonNode::asString).toList();
+    }
+
+    @Test
+    void refusesAValueThatIsTooLong() {
+        String message = "is too long: at most 500 characters";
+        String zeros = "0".repeat(500);
+        // Each but the name would be right if it were shorter.
+        Map.of("color-primary", "rgb(1 2 3" + " ".repeat(500) + ")", "space", zeros + "8px", "radius-small",
+                zeros + "8px", "heading-scale", "1." + zeros, "shadow", "0" + " ".repeat(500) + "0")
+                .forEach((name, value) ->
+                        assertThat(problemsWith(name, value)).as(name).containsExactly(Map.entry(name, message)));
+        Map<String, String> fonts = DesignValues.defaults();
+        fonts.put("font-text", "a".repeat(501));
+        assertThat(DesignValues.validate(fonts, Set.of("a".repeat(501), "system-sans", "system-mono")))
+                .containsExactly(Map.entry("font-text", message));
+        assertThat(DesignValues.validateColours(List.of(
+                new NamedColour("a".repeat(501), "rgb(1 2 3" + " ".repeat(500) + ")"))))
+                .containsExactly(Map.entry("colors[0].name", message), Map.entry("colors[0].value", message));
+
+        assertThat(problemsWith("space", "0".repeat(497) + "8px")).isEmpty();
+    }
+
+    @Test
+    void refusesAVeryLongValueAtOnce() {
+        assertTimeoutPreemptively(Duration.ofMillis(500), () -> {
+            for (int i = 0; i < 5; i++) {
+                assertThat(problemsWith("shadow", " ".repeat(100_000))).containsOnlyKeys("shadow");
+            }
+        });
     }
 
     private static Map<String, String> problemsWith(String name, String value) {

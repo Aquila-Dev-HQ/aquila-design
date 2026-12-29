@@ -222,7 +222,9 @@ public final class ValuesFile {
                 if (problem == null) {
                     values.put(name, value);
                 } else {
-                    problems.add("$" + name + " " + problem + ", not: " + written);
+                    problems.add("$" + name + " " + problem
+                            // What is only too long is not repeated.
+                            + (problem.startsWith("must ") ? ", not: " + written : "."));
                 }
             } else if (name.equals(COLOURS)) {
                 readColours(written, colours, problems);

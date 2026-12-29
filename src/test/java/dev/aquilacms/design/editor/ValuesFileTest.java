@@ -109,6 +109,13 @@ class ValuesFileTest {
     }
 
     @Test
+    void aValueThatIsTooLongIsReportedNotRepeated() throws IOException {
+        String content = "@forward 'aquila/design/tokens' with ($shadow: '0" + " ".repeat(600) + "0');";
+        assertThat(unreadable(read(content)).problems())
+                .containsExactly("$shadow is too long: at most 500 characters.");
+    }
+
+    @Test
     void aSecondStatementIsReported() throws IOException {
         assertThat(unreadable(read("@forward 'aquila/design/tokens' with ($space: 4px);\n$gap: 2px;\n"))
                 .problems()).hasSize(1);

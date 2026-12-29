@@ -54,6 +54,11 @@ public final class DesignValues {
             .map(definition -> definition.name().substring("color-".length()))
             .collect(Collectors.toUnmodifiableSet());
 
+    // Far longer than four box shadows with every number written out. A longer text is refused unread: the time that
+    // some of the patterns take grows with the square of its length. The admin screen's preview has the same limit.
+    private static final int MAX_LENGTH = 500;
+    private static final String TOO_LONG = "is too long: at most " + MAX_LENGTH + " characters";
+
     // Each is matched against the whole value. Nothing they, or ColourForm, accept can end the statement a value is
     // written into.
     private static final Pattern LENGTH = Pattern.compile("([0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(px|rem)");
@@ -125,14 +130,25 @@ public final class DesignValues {
             if (nameProblem != null) {
                 problems.put("colors[" + i + "].name", nameProblem);
             }
-            if (colour.value() == null || !ColourForm.matches(colour.value())) {
-                problems.put("colors[" + i + "].value", COLOUR_PROBLEM);
+            String valueProblem = colour.value() == null ? COLOUR_PROBLEM : colourProblem(colour.value());
+            if (valueProblem != null) {
+                problems.put("colors[" + i + "].value", valueProblem);
             }
         }
         return problems;
     }
 
+    private static String colourProblem(String value) {
+        if (value.length() > MAX_LENGTH) {
+            return TOO_LONG;
+        }
+        return ColourForm.matches(value) ? null : COLOUR_PROBLEM;
+    }
+
     private static String nameProblem(String name) {
+        if (name != null && name.length() > MAX_LENGTH) {
+            return TOO_LONG;
+        }
         if (name == null || !COLOUR_NAME.matcher(name).matches()) {
             return "must be a lower-case letter followed by at most 39 lower-case letters, digits or hyphens";
         }
@@ -166,8 +182,11 @@ public final class DesignValues {
 
     /** What is wrong with how the value is written, or null. */
     static String formProblem(ValueDefinition definition, String value) {
+        if (value.length() > MAX_LENGTH) {
+            return TOO_LONG;
+        }
         return switch (definition.kind()) {
-            case COLOUR -> ColourForm.matches(value) ? null : COLOUR_PROBLEM;
+            case COLOUR -> colourProblem(value);
             case LENGTH -> LENGTH.matcher(value).matches() ? null : "must be a number followed by px or rem";
             case NUMBER -> NUMBER.matcher(value).matches() ? null : "must be a number without a unit";
             case FONT -> FONT.matcher(value).matches() ? null : "must be the name of a font";
