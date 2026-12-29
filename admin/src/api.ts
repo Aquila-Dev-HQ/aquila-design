@@ -1,6 +1,6 @@
 // The module's two endpoints, /cms/api/admin/design, through the admin app's own API function, and what they send.
 
-export type Kind = 'colour' | 'length' | 'number' | 'font' | 'shadow'
+export type Kind = 'color' | 'length' | 'number' | 'font' | 'shadow'
 
 export interface Definition {
   name: string

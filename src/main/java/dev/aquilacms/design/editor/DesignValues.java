@@ -254,7 +254,7 @@ public final class DesignValues {
     }
 
     private static ValueDefinition colour(String name, String label, String defaultValue) {
-        return new ValueDefinition(name, "colours", label, ValueKind.COLOUR, defaultValue, false);
+        return new ValueDefinition(name, "colors", label, ValueKind.COLOUR, defaultValue, false);
     }
 
     private static ValueDefinition length(String name, String group, String label, String defaultValue) {

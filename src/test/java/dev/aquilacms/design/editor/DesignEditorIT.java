@@ -134,10 +134,10 @@ class DesignEditorIT {
         assertThat(design.get("colors").isEmpty()).isTrue();
         assertThat(design.get("definitions").size()).isEqualTo(DesignValues.DEFINITIONS.size());
         assertThat(design.get("definitions").get(0)).isEqualTo(JSON.readTree("""
-                {"name": "color-primary", "group": "colours", "label": "Primary", "kind": "colour",
+                {"name": "color-primary", "group": "colors", "label": "Primary", "kind": "color",
                  "defaultValue": "#2f5d8a", "optional": false}"""));
         assertThat(design.get("definitions").valueStream().map(definition -> definition.get("kind").asString())
-                .distinct()).containsExactlyInAnyOrder("colour", "length", "number", "font", "shadow");
+                .distinct()).containsExactlyInAnyOrder("color", "length", "number", "font", "shadow");
         assertThat(design.get("fonts")).isEqualTo(JSON.readTree("""
                 [{"key": "system-sans", "label": "System sans-serif", "builtIn": true, "faces": [], "unplaced": [],
                   "problems": [], "clashed": []},

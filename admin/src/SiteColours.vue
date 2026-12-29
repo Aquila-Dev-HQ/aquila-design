@@ -23,7 +23,7 @@ const emit = defineEmits<{
         <UInput :model-value="colour.name" spellcheck="false" @update:model-value="emit('change', index, { name: String($event ?? '') })" />
       </UFormField>
       <ValueField
-        :definition="{ name: `colors[${index}].value`, label: 'Value', kind: 'colour' }"
+        :definition="{ name: `colors[${index}].value`, label: 'Value', kind: 'color' }"
         :picks="`the colour ${colour.name || index + 1}`"
         :model-value="colour.value"
         :error="errors[`colors[${index}].value`]"

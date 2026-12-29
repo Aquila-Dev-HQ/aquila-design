@@ -47,10 +47,10 @@ const derived = computed(() => (props.placeholder !== undefined && !props.modelV
       @update:model-value="update"
     />
     <div v-else class="row">
-      <span v-if="definition.kind === 'colour'" class="swatch" data-test="swatch" aria-hidden="true" :style="{ backgroundColor: modelValue }" />
+      <span v-if="definition.kind === 'color'" class="swatch" data-test="swatch" aria-hidden="true" :style="{ backgroundColor: modelValue }" />
       <UInput :model-value="modelValue" :placeholder="placeholder" class="wide" spellcheck="false" @update:model-value="update" />
       <input
-        v-if="definition.kind === 'colour'"
+        v-if="definition.kind === 'color'"
         type="color"
         class="picker"
         :aria-label="`Pick ${picks ?? definition.label}`"

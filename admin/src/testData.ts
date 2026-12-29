@@ -5,7 +5,7 @@ const definition = (name: string, group: string, label: string, kind: Kind, defa
   ({ name, group, label, kind, defaultValue, optional: defaultValue === '' })
 
 export function definitions(): Definition[] {
-  const colour = (name: string, label: string, value: string) => definition(`color-${name}`, 'colours', label, 'colour', value)
+  const colour = (name: string, label: string, value: string) => definition(`color-${name}`, 'colors', label, 'color', value)
   return [
     colour('primary', 'Primary', '#2f5d8a'),
     colour('secondary', 'Secondary', '#6b4f9e'),

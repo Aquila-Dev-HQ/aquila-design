@@ -21,7 +21,7 @@ interface Form {
 type Outcome = { kind: 'saved' } | { kind: 'uncompiled'; output: string } | { kind: 'refused' } | { kind: 'failed'; message: string }
 
 const TITLES: Record<string, string> = {
-  colours: 'Colours', spacing: 'Spacing', radius: 'Corner radius', typography: 'Typography', layout: 'Layout', shadows: 'Shadows',
+  colors: 'Colours', spacing: 'Spacing', radius: 'Corner radius', typography: 'Typography', layout: 'Layout', shadows: 'Shadows',
 }
 
 const design = ref<Design | null>(null)
@@ -235,7 +235,7 @@ const otherErrors = computed(() => {
             :fonts="choices"
           />
           <SiteColours
-            v-if="group.name === 'colours'"
+            v-if="group.name === 'colors'"
             :colours="form.colors"
             :errors="errors"
             @change="changeColour"
