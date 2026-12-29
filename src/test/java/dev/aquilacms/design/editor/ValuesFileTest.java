@@ -322,6 +322,8 @@ class ValuesFileTest {
                 family("Inter", new FontFace("400", "normal", "Inter/a'), @debug ('.woff2")),
                 family("Inter", new FontFace("400", "normal", "Inter/#{1}.woff2")),
                 family("Inter", new FontFace("400", "normal", "Inter/a\n.woff2")),
+                family("Inter", new FontFace("400", "normal", "Inter/a?.woff2")),
+                family("Inter", new FontFace("400", "normal", "Inter/a%20.woff2")),
                 family("Inter", new FontFace("400", "normal", "Inter/../a.woff2")),
                 family("Inter", new FontFace("400", "normal", "Lora/a.woff2")),
                 family("Inter", new FontFace("400), @debug (1", "normal", "Inter/a.woff2")),

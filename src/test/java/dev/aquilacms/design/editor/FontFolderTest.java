@@ -53,6 +53,28 @@ class FontFolderTest {
     }
 
     @Test
+    void aPlacedFileWinsAClashOverOneReadFromItsName() throws IOException {
+        font("Inter/a-400.woff2");
+        font("Inter/brand.woff2");
+        font("Inter/c-700.woff2");
+        font("Inter/d.woff2");
+
+        List<FontFamily> families = new FontFolder(folder).families(Map.of(
+                "Inter/brand.woff2", new FontFace("400", "normal", "Inter/brand.woff2"),
+                "Inter/d.woff2", new FontFace("400", "normal", "Inter/d.woff2")));
+
+        assertThat(families).singleElement().satisfies(family -> {
+            assertThat(family.faces()).containsExactly(
+                    new FontFace("400", "normal", "Inter/brand.woff2"),
+                    new FontFace("700", "normal", "Inter/c-700.woff2"));
+            assertThat(family.unplaced()).containsExactly("Inter/a-400.woff2", "Inter/d.woff2");
+            assertThat(family.problems()).containsExactly(
+                    "Inter/brand.woff2 and Inter/a-400.woff2 are both 400 normal; Inter/brand.woff2 is used.",
+                    "Inter/brand.woff2 and Inter/d.woff2 are both 400 normal; Inter/brand.woff2 is used.");
+        });
+    }
+
+    @Test
     void aFileWithoutAWeightIsUnplaced() throws IOException {
         font("Inter/Inter.woff2");
 
@@ -75,30 +97,45 @@ class FontFolderTest {
 
     @Test
     void reportsAFileThatIsNotWoff2() throws IOException {
-        font("Inter/Inter-Regular.ttf");
+        for (String name : new String[] {"a.ttf", "b.OTF", "c.woff", "d.eot"}) {
+            font("Inter/" + name);
+        }
         font("Inter/static/Inter-Bold.woff2");
 
         assertThat(families()).singleElement().satisfies(family -> {
             assertThat(family.faces()).isEmpty();
             assertThat(family.unplaced()).isEmpty();
-            assertThat(family.problems()).hasSize(2)
-                    .anySatisfy(problem -> assertThat(problem).contains("Inter/Inter-Regular.ttf"))
-                    .anySatisfy(problem -> assertThat(problem).contains("Inter/static"));
+            assertThat(family.problems()).containsExactly(
+                    "Inter/a.ttf is not read; only WOFF2 fonts are.",
+                    "Inter/b.OTF is not read; only WOFF2 fonts are.",
+                    "Inter/c.woff is not read; only WOFF2 fonts are.",
+                    "Inter/d.eot is not read; only WOFF2 fonts are.",
+                    "Inter/static is a folder; font files belong directly in Inter.");
         });
+    }
+
+    @Test
+    void ignoresAFileThatIsNotAFont() throws IOException {
+        for (String name : new String[] {"OFL.txt", ".DS_Store", "README.md", "LICENSE", "specimen.pdf"}) {
+            font("Inter/" + name);
+        }
+
+        assertThat(families()).containsExactly(new FontFamily("Inter", List.of(), List.of(), List.of()));
     }
 
     @Test
     void refusesAFileNameThatCouldCloseTheString() throws IOException {
         for (String name : new String[] {"a'-400.woff2", "a\"-400.woff2", "a\\-400.woff2", "a#-400.woff2",
-                "a{-400.woff2", "a}-400.woff2", "a\n-400.woff2", "a\u0007-400.woff2", "a\u2028-400.woff2"}) {
+                "a{-400.woff2", "a}-400.woff2", "a\n-400.woff2", "a\u0007-400.woff2", "a\u2028-400.woff2",
+                "a?-400.woff2", "a%-400.woff2"}) {
             font("Inter/" + name);
         }
 
         assertThat(families()).singleElement().satisfies(family -> {
             assertThat(family.faces()).isEmpty();
             assertThat(family.unplaced()).isEmpty();
-            assertThat(family.problems()).hasSize(9).allSatisfy(problem -> assertThat(problem)
-                    .contains("Inter/a?-400.woff2").doesNotContain("'", "\"", "\\", "#", "{", "}", "\n"));
+            assertThat(family.problems()).hasSize(11).allSatisfy(problem -> assertThat(problem)
+                    .contains("Inter/a?-400.woff2").doesNotContain("'", "\"", "\\", "#", "{", "}", "%", "\n"));
         });
     }
 

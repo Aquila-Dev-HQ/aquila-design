@@ -7,6 +7,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,8 +24,10 @@ public final class FontFolder {
     private static final Set<String> BUILT_IN_FONTS = Set.of("system-sans", "system-serif", "system-mono");
     // Narrower than what a font's key may be: no underscore and no full stop.
     private static final Pattern FAMILY_CHARACTERS = Pattern.compile("[\\p{L}\\p{N} -]+");
-    // What could end the quoted Sass string a file name is written in, or start interpolation in it.
-    private static final String UNSAFE = "'\"\\#{}";
+    // What could end the quoted Sass string a file name is written in or start interpolation in it, and what would
+    // change the meaning of the url() the name ends up in.
+    private static final String UNSAFE = "'\"\\#{}?%";
+    private static final Pattern OTHER_FONT = Pattern.compile("(?i).*\\.(ttf|otf|woff|eot)", Pattern.DOTALL);
 
     private final Path fontsDirectory;
 
@@ -37,7 +40,8 @@ public final class FontFolder {
      * family is listed with its problem and without files.
      *
      * @param placed the weight and style given to a file by hand, by the file relative to the fonts folder; it wins
-     *               over what the file's name says, and one for a file that is not there is ignored
+     *               over what the file's name says, also when another file's name says the same weight and style, and
+     *               one for a file that is not there is ignored
      */
     public List<FontFamily> families(Map<String, FontFace> placed) {
         if (Files.notExists(fontsDirectory)) {
@@ -96,35 +100,62 @@ public final class FontFolder {
     }
 
     private static FontFamily family(String family, Path folder, Map<String, FontFace> placed) {
-        Map<String, FontFace> faces = new LinkedHashMap<>();
-        List<String> unplaced = new ArrayList<>();
+        List<String> files = new ArrayList<>();
         List<String> problems = new ArrayList<>();
         for (Path entry : entries(folder)) {
             String name = entry.getFileName().toString();
             String file = family + "/" + name;
             if (Files.isSymbolicLink(entry)) {
                 problems.add(shown(file) + " is a link, which is not followed.");
+            } else if (Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+                problems.add(shown(file) + " is a folder; font files belong directly in " + family + ".");
+            } else if (OTHER_FONT.matcher(name).matches()) {
+                problems.add(shown(file) + " is not read; only WOFF2 fonts are.");
             } else if (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS) || !isWoff2(name)) {
-                problems.add(shown(file) + " is not a .woff2 file.");
+                // A licence, a readme or what the system left there.
+                continue;
             } else if (!isFontFileName(name)) {
                 problems.add(shown(file) + " has a character in its name that is not allowed; rename the file.");
             } else {
-                FontFace face = placed.containsKey(file)
-                        ? new FontFace(placed.get(file).weight(), placed.get(file).style(), file)
-                        : FontFileName.read(family, name).orElse(null);
-                if (face == null) {
-                    unplaced.add(file);
-                    continue;
-                }
-                FontFace first = faces.putIfAbsent(face.weight() + " " + face.style(), face);
-                if (first != null) {
-                    unplaced.add(file);
-                    problems.add(first.file() + " and " + file + " are both " + face.weight() + " " + face.style()
-                            + "; " + first.file() + " is used.");
-                }
+                files.add(file);
             }
         }
-        return new FontFamily(family, List.copyOf(faces.values()), List.copyOf(unplaced), List.copyOf(problems));
+
+        Map<String, FontFace> faces = new LinkedHashMap<>();
+        for (String file : files) {
+            FontFace face = placed.containsKey(file)
+                    ? new FontFace(placed.get(file).weight(), placed.get(file).style(), file)
+                    : FontFileName.read(family, file.substring(family.length() + 1)).orElse(null);
+            if (face != null) {
+                faces.put(file, face);
+            }
+        }
+        // The files placed by hand take their weight and style first, so that no file's name undoes that choice.
+        Map<String, String> used = new HashMap<>();
+        faces.values().stream().filter(face -> placed.containsKey(face.file()))
+                .forEach(face -> used.putIfAbsent(weightAndStyle(face), face.file()));
+        faces.values().forEach(face -> used.putIfAbsent(weightAndStyle(face), face.file()));
+
+        List<FontFace> kept = new ArrayList<>();
+        List<String> unplaced = new ArrayList<>();
+        for (String file : files) {
+            FontFace face = faces.get(file);
+            String winner = face == null ? null : used.get(weightAndStyle(face));
+            if (file.equals(winner)) {
+                kept.add(face);
+                continue;
+            }
+            unplaced.add(file);
+            if (winner != null) {
+                problems.add(winner + " and " + file + " are both " + weightAndStyle(face) + "; " + winner
+                        + " is used.");
+            }
+        }
+        return new FontFamily(family, List.copyOf(kept), List.copyOf(unplaced), List.copyOf(problems));
+    }
+
+    private static String weightAndStyle(FontFace face) {
+        return face.weight() + " " + face.style();
     }
 
     /** What is directly in the folder, sorted by name. */
