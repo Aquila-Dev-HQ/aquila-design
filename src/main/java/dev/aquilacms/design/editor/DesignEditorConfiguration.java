@@ -1,5 +1,6 @@
 package dev.aquilacms.design.editor;
 
+import dev.aquilacms.cms.admin.AdminPlugin;
 import dev.aquilacms.design.config.AquilaDesignProperties;
 import java.nio.file.Path;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -36,6 +37,13 @@ public class DesignEditorConfiguration {
     @Bean
     SassCompiler aquilaDesignSassCompiler(SiteSource source) {
         return new SassCompiler(source);
+    }
+
+    // Says "this module has its own admin screen" (built from admin/ into the jar), so the admin app loads it. Declared
+    // here, so that with the editor off the screen is not offered.
+    @Bean
+    AdminPlugin aquilaDesignAdminPlugin() {
+        return new AdminPlugin("design");
     }
 
     // A @Bean of a @RestController class is mapped like any controller: a site scans only its own packages.

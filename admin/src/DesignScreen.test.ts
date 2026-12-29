@@ -1,0 +1,322 @@
+import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import DesignScreen from './DesignScreen.vue'
+import { components } from './testStubs'
+import { defaultValues, definitions, design, folderFonts } from './testData'
+import type { Design } from './api'
+
+const api = vi.fn()
+const mounted: VueWrapper[] = []
+
+/** The screen, against a server that answers every GET with `answer`. */
+async function open(answer: Design = design(), saved: unknown = { compiled: true, output: '' }) {
+  api.mockImplementation((method: string) =>
+    method === 'GET' ? Promise.resolve(structuredClone(answer)) : saved instanceof Error ? Promise.reject(saved) : Promise.resolve(saved),
+  )
+  window.AquilaAdmin = { version: 2, api } as unknown as typeof window.AquilaAdmin
+  const w = mount(DesignScreen, { global: { components } })
+  mounted.push(w)
+  await flushPromises()
+  return w
+}
+
+const refusal = (status: number, errors: Record<string, string> = {}) =>
+  Object.assign(new Error('Refused'), { status, detail: 'Refused', errors })
+
+/** The field (label, control, messages) with this label, inside `scope`. */
+type Scope = Pick<DOMWrapper<Element>, 'findAll'>
+function field(scope: Scope, label: string) {
+  const found = scope.findAll('[data-test="field"]').find((f) => f.find('label').text() === label)
+  if (!found) throw new Error(`no field ${label}`)
+  return found
+}
+const box = (scope: Scope, label: string) => field(scope, label).get('input, select')
+const valueOf = (w: VueWrapper, label: string) => (box(w, label).element as HTMLInputElement).value
+const button = (w: VueWrapper, text: string) => w.findAll('button').find((b) => b.text() === text)!
+const property = (w: VueWrapper, name: string) => (w.get('.aq-preview').element as HTMLElement).style.getPropertyValue(name)
+const sent = () => api.mock.calls.find(([method]) => method === 'PUT')![2]
+
+async function save(w: VueWrapper) {
+  await button(w, 'Save').trigger('click')
+  await flushPromises()
+}
+
+afterEach(() => {
+  mounted.splice(0).forEach((w) => w.unmount())
+  api.mockReset()
+})
+
+describe('DesignScreen', () => {
+  it('showsAControlForEveryDefinition', async () => {
+    const w = await open()
+
+    for (const definition of definitions()) {
+      const control = box(w, definition.label)
+      expect(control.element.tagName, definition.name).toBe(definition.kind === 'font' ? 'SELECT' : 'INPUT')
+      expect(field(w, definition.label).get('label').attributes('for')).toBe(control.attributes('id'))
+    }
+    expect(w.findAll('h2').map((h) => h.text()).slice(0, 6)).toEqual([
+      'Colours', 'Spacing', 'Corner radius', 'Typography', 'Layout', 'Shadows',
+    ])
+    expect(api).toHaveBeenCalledExactlyOnceWith('GET', '/design')
+    expect(w.text()).toContain('Shades and text-on-colour are estimates until you save.')
+    expect(w.text()).not.toContain('Unsaved changes')
+    expect(button(w, 'Save').attributes('disabled')).toBeDefined()
+  })
+
+  it('previewChangesBeforeSaving', async () => {
+    const w = await open()
+
+    await box(w, 'Space').setValue('10px')
+    await box(w, 'Primary').setValue('#000000')
+
+    expect(property(w, '--aq-space-2')).toBe('20px')
+    expect(property(w, '--aq-color-primary')).toBe('#000000')
+    expect(w.text()).toContain('Unsaved changes')
+    expect(button(w, 'Save').attributes('disabled')).toBeUndefined()
+    expect(api).toHaveBeenCalledTimes(1)
+  })
+
+  it('saveSendsEveryValue', async () => {
+    const w = await open(design({ colors: [{ name: 'accent', value: '#e07a1f' }], fonts: folderFonts() }))
+    let finish = (_: unknown) => {}
+    await box(w, 'Space').setValue('10px')
+    api.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+
+    await button(w, 'Save').trigger('click')
+
+    expect(button(w, 'Save').attributes('disabled')).toBeDefined()
+    expect(w.text()).toContain('Saving and compiling')
+    expect(w.get('fieldset').attributes('disabled')).toBeDefined()
+    finish({ compiled: true, output: '' })
+    await flushPromises()
+
+    expect(sent()).toEqual({
+      values: { ...defaultValues(), space: '10px' },
+      colors: [{ name: 'accent', value: '#e07a1f' }],
+      faces: { 'Inter/Inter-Bold.woff2': { weight: '700', style: 'normal' } },
+    })
+    expect(api.mock.calls.map(([method]) => method)).toEqual(['GET', 'PUT', 'GET'])
+  })
+
+  it('shows that it saved and takes what was saved as loaded', async () => {
+    const w = await open()
+    await box(w, 'Space').setValue('10px')
+    api.mockResolvedValueOnce({ compiled: true, output: '' }).mockResolvedValueOnce(design({ values: { ...defaultValues(), space: '10px' } }))
+
+    await save(w)
+
+    expect(w.text()).toContain('Saved and compiled')
+    expect(w.text()).not.toContain('Unsaved changes')
+    expect(valueOf(w, 'Space')).toBe('10px')
+    expect(button(w, 'Save').attributes('disabled')).toBeDefined()
+  })
+
+  it('keeps what was saved when it cannot be read back', async () => {
+    const w = await open()
+    await box(w, 'Space').setValue('10px')
+    api.mockResolvedValueOnce({ compiled: true, output: '' }).mockRejectedValueOnce(refusal(500))
+
+    await save(w)
+
+    expect(w.text()).toContain('Saved and compiled')
+    expect(w.text()).not.toContain('Unsaved changes')
+    expect(valueOf(w, 'Space')).toBe('10px')
+  })
+
+  it('aFailedCompileShowsSassesOutput', async () => {
+    const output = 'Error: <b>Undefined variable.</b>'
+    const w = await open(design(), { compiled: false, output })
+    await box(w, 'Space').setValue('10px')
+
+    await save(w)
+
+    expect(w.text()).toContain('Saved, but the styles did not compile')
+    expect(w.get('[data-test="output"]').element.tagName).toBe('PRE')
+    expect(w.get('[data-test="output"]').text()).toBe(output)
+    expect(w.find('b').exists()).toBe(false)
+  })
+
+  it('fieldErrorsFromA422AreShownAtTheirFields', async () => {
+    const w = await open(design(), refusal(422, { space: 'must be a length', 'font-text': 'is not on offer', colour: 'is not a value' }))
+    await box(w, 'Space').setValue('8')
+
+    await save(w)
+
+    expect(field(w, 'Space').get('[data-test="error"]').text()).toBe('must be a length')
+    expect(field(w, 'Text font').get('[data-test="error"]').text()).toBe('is not on offer')
+    expect(field(w, 'Radius').find('[data-test="error"]').exists()).toBe(false)
+    expect(w.text()).toContain('Not saved')
+    expect(w.text()).toContain('colour: is not a value')
+    expect(valueOf(w, 'Space')).toBe('8')
+    expect(w.text()).toContain('Unsaved changes')
+  })
+
+  it('shows any other failure of a save and keeps the form', async () => {
+    const w = await open(design(), refusal(500))
+    await box(w, 'Space').setValue('10px')
+
+    await save(w)
+
+    expect(w.text()).toContain('Could not save: Refused')
+    expect(valueOf(w, 'Space')).toBe('10px')
+    expect(button(w, 'Save').attributes('disabled')).toBeUndefined()
+  })
+
+  it('shows the file when a save finds it can no longer be read', async () => {
+    const w = await open(design(), refusal(409))
+    await box(w, 'Space').setValue('10px')
+    api.mockRejectedValueOnce(refusal(409)).mockResolvedValueOnce(
+      design({ readable: false, problems: ['Unknown value $x.'], content: '$x: 1;', values: null, colors: null }),
+    )
+
+    await save(w)
+
+    expect(w.text()).toContain('Unknown value $x.')
+    expect(w.find('input').exists()).toBe(false)
+  })
+
+  it('anUnreadableFileShowsTheFileAndNoSave', async () => {
+    const content = '$color-primary: darken(red, 10%);\n<img src=x>'
+    const w = await open(design({ readable: false, problems: ['$color-primary is an expression.'], content, values: null, colors: null }))
+
+    expect(w.text()).toContain('src/main/sass/_values.scss')
+    expect(w.findAll('li').map((li) => li.text())).toEqual(['$color-primary is an expression.'])
+    expect(w.get('pre').text()).toBe(content)
+    expect(w.find('img').exists()).toBe(false)
+    expect(w.text()).toContain('Change the file so that it holds only the values this screen knows, then reload.')
+    expect(w.find('input').exists()).toBe(false)
+    expect(w.find('button').exists()).toBe(false)
+  })
+
+  it('says so when the values cannot be loaded, and tries again', async () => {
+    api.mockRejectedValueOnce(refusal(500)).mockResolvedValue(design())
+    window.AquilaAdmin = { version: 2, api } as unknown as typeof window.AquilaAdmin
+    const w = mount(DesignScreen, { global: { components } })
+    mounted.push(w)
+    await flushPromises()
+    expect(w.text()).toContain('Could not load the design values: Refused')
+
+    await button(w, 'Try again').trigger('click')
+    await flushPromises()
+
+    expect(valueOf(w, 'Space')).toBe('8px')
+  })
+
+  it('resetRestoresWhatWasLoaded', async () => {
+    const w = await open(design({ colors: [{ name: 'accent', value: '#e07a1f' }] }), refusal(422, { space: 'no' }))
+    await box(w, 'Space').setValue('10px')
+    await button(w, 'Remove').trigger('click')
+    await save(w)
+
+    await button(w, 'Reset').trigger('click')
+
+    expect(valueOf(w, 'Space')).toBe('8px')
+    expect(valueOf(w, 'Name')).toBe('accent')
+    expect(w.text()).not.toContain('Unsaved changes')
+    expect(w.text()).not.toContain('Not saved')
+    expect(w.find('[data-test="error"]').exists()).toBe(false)
+  })
+
+  it('anEmptyOptionalValueShowsWhatIsDerived', async () => {
+    const w = await open()
+    const small = () => field(w, 'Small radius')
+
+    expect(valueOf(w, 'Small radius')).toBe('')
+    expect(box(w, 'Small radius').attributes('placeholder')).toBe('2px')
+    expect(small().get('[data-test="hint"]').text()).toBe('derived')
+    expect(box(w, 'Heading 1 size').attributes('placeholder')).toBe('39.0625px')
+
+    await box(w, 'Radius').setValue('10px')
+    expect(box(w, 'Small radius').attributes('placeholder')).toBe('5px')
+
+    await box(w, 'Small radius').setValue('1px')
+    expect(small().find('[data-test="hint"]').exists()).toBe(false)
+    expect(property(w, '--aq-radius-small')).toBe('1px')
+
+    await box(w, 'Small radius').setValue('')
+    expect(small().get('[data-test="hint"]').text()).toBe('derived')
+    expect(property(w, '--aq-radius-small')).toBe('5px')
+    expect(w.findAll('[data-test="hint"]')).toHaveLength(8)
+  })
+
+  it('aShadowButtonFillsTheBox', async () => {
+    const w = await open()
+
+    await button(w, 'Strong').trigger('click')
+    expect(valueOf(w, 'Shadow')).toBe('0 4px 12px rgb(0 0 0 / 0.2)')
+    expect(property(w, '--aq-shadow')).toBe('0 4px 12px rgb(0 0 0 / 0.2)')
+    await button(w, 'None').trigger('click')
+    expect(valueOf(w, 'Shadow')).toBe('none')
+    await button(w, 'Soft').trigger('click')
+    expect(valueOf(w, 'Shadow')).toBe('0 1px 3px rgb(0 0 0 / 0.12)')
+    expect(w.text()).not.toContain('Unsaved changes')
+  })
+
+  it('addsAndRemovesASitesColour', async () => {
+    const w = await open(design({ colors: [{ name: 'accent', value: '#e07a1f' }] }))
+
+    await button(w, 'Add a colour').trigger('click')
+    const row = () => w.findAll('[data-test="colour"]')[1]
+    await box(row(), 'Name').setValue('brand')
+    await box(row(), 'Value').setValue('navy')
+    expect(property(w, '--aq-color-brand')).toBe('navy')
+    expect(w.text()).toContain('Unsaved changes')
+
+    await w.get('[data-test="colour"] button[aria-label="Remove the colour accent"]').trigger('click')
+    expect(w.findAll('[data-test="colour"]')).toHaveLength(1)
+    expect(valueOf(w, 'Name')).toBe('brand')
+    expect(property(w, '--aq-color-accent')).toBe('')
+
+    await button(w, 'Add a colour').trigger('click')
+    await box(row(), 'Name').setValue('second')
+    await box(row(), 'Value').setValue('#222222')
+    await save(w)
+    expect(sent().colors).toEqual([{ name: 'brand', value: 'navy' }, { name: 'second', value: '#222222' }])
+  })
+
+  it('aColourErrorFromA422IsShownAtItsRow', async () => {
+    const colors = [{ name: 'one', value: '#111111' }, { name: 'primary', value: 'nope(' }]
+    const w = await open(design({ colors }), refusal(422, { 'colors[1].name': 'is built in', 'colors[1].value': 'must be a colour' }))
+    await box(w, 'Space').setValue('10px')
+
+    await save(w)
+
+    const [first, second] = w.findAll('[data-test="colour"]')
+    expect(field(second, 'Name').get('[data-test="error"]').text()).toBe('is built in')
+    expect(field(second, 'Value').get('[data-test="error"]').text()).toBe('must be a colour')
+    expect(first.find('[data-test="error"]').exists()).toBe(false)
+
+    // The rows move up, so a message by position would now be at the wrong one.
+    await first.get('button[aria-label="Remove the colour one"]').trigger('click')
+    expect(w.find('[data-test="colour"] [data-test="error"]').exists()).toBe(false)
+  })
+
+  it('anUnplacedFontFileCanBePlaced', async () => {
+    const w = await open(design({ fonts: folderFonts() }), refusal(422, { 'faces[Odd/Odd.woff2]': 'has the same weight and style as x' }))
+    const odd = () => w.get('[data-file="Odd/Odd.woff2"]')
+    expect(odd().text()).toContain('Choose a weight and style for this file')
+
+    await box(odd(), 'Weight').setValue('400')
+    expect(w.text()).toContain('Unsaved changes')
+    await box(odd(), 'Style').setValue('italic')
+    await save(w)
+
+    expect(sent().faces).toEqual({
+      'Inter/Inter-Bold.woff2': { weight: '700', style: 'normal' },
+      'Odd/Odd.woff2': { weight: '400', style: 'italic' },
+    })
+    expect(field(odd(), 'Weight').get('[data-test="error"]').text()).toBe('has the same weight and style as x')
+    expect(w.text()).not.toContain('faces[Odd/Odd.woff2]')
+  })
+
+  it('aFamilyWithoutAFaceIsNotInTheDropDown', async () => {
+    const w = await open(design({ fonts: folderFonts(), fontProblems: ['Legacy is not read.'] }))
+
+    const options = box(w, 'Text font').findAll('option').slice(1).map((o) => o.text())
+    expect(options).toEqual(['System sans-serif', 'System serif', 'System monospace', 'Inter'])
+    expect(w.find('[data-file="Odd/Odd.woff2"]').exists()).toBe(true)
+    expect(w.text()).toContain('Legacy is not read.')
+    expect(w.text()).toContain('Inter has a problem.')
+  })
+})

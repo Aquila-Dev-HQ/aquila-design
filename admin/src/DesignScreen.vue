@@ -1,0 +1,322 @@
+<script setup lang="ts">
+// The Design screen: loads the site's design values, holds what is being edited, and saves it.
+//
+// UAlert and UButton are the admin app's components, found by name at runtime.
+import { computed, onMounted, ref } from 'vue'
+import { failureOf, loadDesign, saveDesign, type Change, type Design, type Placement } from './api'
+import FontFiles from './FontFiles.vue'
+import PreviewPanel from './PreviewPanel.vue'
+import { previewProperties } from './preview'
+import SiteColours from './SiteColours.vue'
+import ValueField from './ValueField.vue'
+
+interface Form {
+  values: Record<string, string>
+  /** The id keeps a row's controls with it when a row above is removed. */
+  colors: { id: number; name: string; value: string }[]
+  /** By file; empty where a file has no weight or style yet. */
+  faces: Record<string, Placement>
+}
+
+type Outcome = { kind: 'saved' } | { kind: 'uncompiled'; output: string } | { kind: 'refused' } | { kind: 'failed'; message: string }
+
+const TITLES: Record<string, string> = {
+  colours: 'Colours', spacing: 'Spacing', radius: 'Corner radius', typography: 'Typography', layout: 'Layout', shadows: 'Shadows',
+}
+
+const design = ref<Design | null>(null)
+const form = ref<Form>({ values: {}, colors: [], faces: {} })
+/** The form as it was loaded or last saved. */
+const loaded = ref<Form>({ values: {}, colors: [], faces: {} })
+const errors = ref<Record<string, string>>({})
+const outcome = ref<Outcome | null>(null)
+const loadFailure = ref('')
+const saving = ref(false)
+let rows = 0
+
+const copy = (from: Form): Form => ({
+  values: { ...from.values },
+  colors: from.colors.map((colour) => ({ ...colour })),
+  faces: Object.fromEntries(Object.entries(from.faces).map(([file, face]) => [file, { ...face }])),
+})
+
+function formOf(answer: Design): Form {
+  const faces: Record<string, Placement> = {}
+  for (const font of answer.fonts) {
+    for (const file of font.unplaced) faces[file] = { weight: '', style: '' }
+    for (const { file, weight, style } of font.faces) faces[file] = { weight, style }
+  }
+  return {
+    values: { ...answer.values },
+    colors: (answer.colors ?? []).map(({ name, value }) => ({ id: ++rows, name, value })),
+    faces,
+  }
+}
+
+async function load() {
+  loadFailure.value = ''
+  try {
+    const answer = await loadDesign()
+    design.value = answer
+    loaded.value = formOf(answer)
+    form.value = copy(loaded.value)
+  } catch (e) {
+    loadFailure.value = failureOf(e).message
+  }
+}
+onMounted(load)
+
+const comparable = ({ values, colors, faces }: Form) =>
+  JSON.stringify([values, colors.map(({ name, value }) => [name, value]), faces])
+const dirty = computed(() => comparable(form.value) !== comparable(loaded.value))
+
+function change(): Change {
+  return {
+    values: form.value.values,
+    colors: form.value.colors.map(({ name, value }) => ({ name, value })),
+    faces: Object.fromEntries(Object.entries(form.value.faces).filter(([, face]) => face.weight && face.style)),
+  }
+}
+
+async function save() {
+  saving.value = true
+  errors.value = {}
+  outcome.value = null
+  try {
+    const result = await saveDesign(change())
+    // The file is written, whether or not it compiled.
+    loaded.value = copy(form.value)
+    outcome.value = result.compiled ? { kind: 'saved' } : { kind: 'uncompiled', output: result.output }
+    // Read back: a file that was just placed is now a face, and its family can be chosen.
+    await load()
+  } catch (e) {
+    const failure = failureOf(e)
+    if (failure.status === 422) {
+      errors.value = failure.errors
+      outcome.value = { kind: 'refused' }
+    } else if (failure.status === 409) {
+      // The file cannot be read any more; reading it shows why.
+      await load()
+    } else {
+      outcome.value = { kind: 'failed', message: failure.message }
+    }
+  } finally {
+    saving.value = false
+  }
+}
+
+function reset() {
+  form.value = copy(loaded.value)
+  errors.value = {}
+  outcome.value = null
+}
+
+const groups = computed(() => {
+  const definitions = design.value?.definitions ?? []
+  return [...new Set(definitions.map((d) => d.group))].map((name) => ({
+    name,
+    title: TITLES[name] ?? name,
+    definitions: definitions.filter((d) => d.group === name),
+  }))
+})
+
+/** The built-in fonts, then the families of the folder that have a face. */
+const choices = computed(() =>
+  (design.value?.fonts ?? [])
+    .filter((font) => font.builtIn || font.faces.length > 0)
+    .map((font) => ({ label: font.label, value: font.key })),
+)
+
+const previewValues = computed(() => {
+  const values = { ...form.value.values }
+  // A row does not take the place of a built-in colour of the same name, which the server refuses.
+  for (const { name, value } of form.value.colors) values[`color-${name}`] ??= value
+  return values
+})
+const derived = computed(() => previewProperties(previewValues.value))
+
+// A message about a colour is by position, so none stays when the rows change.
+function dropColourErrors() {
+  errors.value = Object.fromEntries(Object.entries(errors.value).filter(([key]) => !key.startsWith('colors[')))
+}
+function addColour() {
+  dropColourErrors()
+  form.value.colors.push({ id: ++rows, name: '', value: '' })
+}
+function removeColour(index: number) {
+  dropColourErrors()
+  form.value.colors.splice(index, 1)
+}
+
+/** The messages of a refused save that no field shows. */
+const otherErrors = computed(() => {
+  const shown = new Set([
+    ...(design.value?.definitions ?? []).map((d) => d.name),
+    ...form.value.colors.flatMap((_, index) => [`colors[${index}].name`, `colors[${index}].value`]),
+    ...Object.keys(form.value.faces).map((file) => `faces[${file}]`),
+  ])
+  return Object.entries(errors.value).filter(([key]) => !shown.has(key))
+})
+</script>
+
+<template>
+  <div class="design">
+    <h1>Design</h1>
+
+    <div v-if="loadFailure" class="message">
+      <UAlert color="error" variant="subtle" :title="`Could not load the design values: ${loadFailure}`" />
+      <UButton v-if="!design" label="Try again" color="neutral" variant="outline" @click="load" />
+    </div>
+    <p v-else-if="!design" role="status">Loading…</p>
+
+    <div v-if="design && !design.readable" class="unreadable">
+      <p>
+        <code>{{ design.file }}</code> cannot be read as design values.
+      </p>
+      <ul>
+        <li v-for="problem in design.problems" :key="problem">{{ problem }}</li>
+      </ul>
+      <pre>{{ design.content }}</pre>
+      <p>Change the file so that it holds only the values this screen knows, then reload.</p>
+    </div>
+
+    <div v-else-if="design" class="columns">
+      <fieldset class="form" :disabled="saving">
+        <section v-for="group in groups" :key="group.name" class="group">
+          <h2>{{ group.title }}</h2>
+          <ValueField
+            v-for="definition in group.definitions"
+            :key="definition.name"
+            v-model="form.values[definition.name]"
+            :definition="definition"
+            :error="errors[definition.name]"
+            :placeholder="definition.optional ? (derived[`--aq-${definition.name}`] ?? '') : undefined"
+            :fonts="choices"
+          />
+          <SiteColours
+            v-if="group.name === 'colours'"
+            :colours="form.colors"
+            :errors="errors"
+            @change="(index, changed) => Object.assign(form.colors[index], changed)"
+            @add="addColour"
+            @remove="removeColour"
+          />
+          <FontFiles
+            v-if="group.name === 'typography'"
+            :fonts="design.fonts"
+            :faces="form.faces"
+            :errors="errors"
+            :problems="design.fontProblems"
+            @change="(file, changed) => Object.assign(form.faces[file], changed)"
+          />
+        </section>
+      </fieldset>
+
+      <div class="side">
+        <PreviewPanel :values="previewValues" :fonts="design.fonts" />
+        <p class="estimate">Shades and text-on-colour are estimates until you save.</p>
+
+        <div class="actions">
+          <span v-if="dirty" class="unsaved">Unsaved changes</span>
+          <UButton label="Reset" color="neutral" variant="outline" :disabled="saving || !dirty" @click="reset" />
+          <UButton label="Save" :loading="saving" :disabled="saving || !dirty" @click="save" />
+        </div>
+
+        <p role="status">
+          <template v-if="saving">Saving and compiling…</template>
+        </p>
+        <UAlert v-if="outcome?.kind === 'saved' && !dirty" color="success" variant="subtle" title="Saved and compiled" />
+        <template v-if="outcome?.kind === 'uncompiled'">
+          <UAlert color="error" variant="subtle" title="Saved, but the styles did not compile" />
+          <pre data-test="output">{{ outcome.output }}</pre>
+        </template>
+        <UAlert v-if="outcome?.kind === 'refused'" color="error" variant="subtle" title="Not saved: see the messages at the fields." />
+        <ul v-if="otherErrors.length" class="other">
+          <li v-for="[key, message] in otherErrors" :key="key">{{ key }}: {{ message }}</li>
+        </ul>
+        <UAlert v-if="outcome?.kind === 'failed'" color="error" variant="subtle" :title="`Could not save: ${outcome.message}`" />
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- The admin's Tailwind classes are not part of what a module may use, so the screen brings its own rules. -->
+<style scoped>
+h1 {
+  margin-bottom: 1rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.message,
+.unreadable {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.unreadable ul,
+.other {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.other {
+  color: var(--ui-error, #b3261e);
+}
+pre {
+  max-width: 100%;
+  overflow: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--ui-border, #d5d9de);
+  border-radius: 0.375rem;
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+  gap: 1.5rem;
+  align-items: start;
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+}
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--ui-border, #d5d9de);
+  border-radius: 0.5rem;
+}
+.side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  max-height: 100vh;
+  overflow: auto;
+}
+.estimate {
+  color: var(--ui-text-muted, #5c636b);
+  font-size: 0.875rem;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+.unsaved {
+  margin-right: auto;
+  font-weight: 600;
+}
+</style>

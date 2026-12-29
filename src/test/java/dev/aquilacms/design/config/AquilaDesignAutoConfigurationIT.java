@@ -2,6 +2,7 @@ package dev.aquilacms.design.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.aquilacms.cms.admin.AdminPlugin;
 import dev.aquilacms.cms.config.AquilaCmsAutoConfiguration;
 import dev.aquilacms.core.config.AquilaCoreAutoConfiguration;
 import dev.aquilacms.design.editor.DesignEditorConfiguration;
@@ -64,6 +65,7 @@ class AquilaDesignAutoConfigurationIT {
             for (Class<?> type : EDITOR) {
                 assertThat(context).doesNotHaveBean(type);
             }
+            assertThat(context.getBeansOfType(AdminPlugin.class).values()).doesNotContain(new AdminPlugin("design"));
         });
         site.withPropertyValues("aquila.design.editor.enabled=false", "aquila.design.editor.site-directory=" + folder)
                 .run(context -> {
