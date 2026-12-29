@@ -1,5 +1,6 @@
 package dev.aquilacms.design.editor;
 
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -29,20 +30,41 @@ final class ColourForm {
 
     private static final Pattern HEX = Pattern.compile("#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})");
 
-    private static final String COMPONENT = "[+-]?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:%|deg|rad|grad|turn)?";
-    // Three components separated by spaces, the alpha after a slash.
-    private static final Pattern SPACED = Pattern.compile("(?:rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch)\\( *"
-            + COMPONENT + "(?: +" + COMPONENT + "){2}(?: */ *" + COMPONENT + ")? *\\)");
-    // The older form, which only rgb and hsl have: commas throughout.
-    private static final Pattern COMMAS = Pattern.compile("(?:rgb|rgba|hsl|hsla)\\( *"
-            + COMPONENT + "(?: *, *" + COMPONENT + "){2,3} *\\)");
+    // The parts of a function. Sass reads a leading "+" after a space as an addition, so no number has one.
+    private static final String NUMBER = "-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)";
+    private static final String PERCENTAGE = NUMBER + "%";
+    private static final String NUMBER_OR_PERCENTAGE = NUMBER + "%?";
+    private static final String HUE = NUMBER + "(?:deg|rad|grad|turn)?";
+
+    // Each function takes what Sass compiles in each place. The alpha is a number or a percentage in all of them.
+    private static final List<Pattern> FUNCTIONS = List.of(
+            spaced("rgba?", NUMBER_OR_PERCENTAGE, NUMBER_OR_PERCENTAGE, NUMBER_OR_PERCENTAGE),
+            spaced("hsla?", HUE, PERCENTAGE, PERCENTAGE),
+            spaced("hwb", HUE, PERCENTAGE, PERCENTAGE),
+            spaced("(?:ok)?lab", NUMBER_OR_PERCENTAGE, NUMBER_OR_PERCENTAGE, NUMBER_OR_PERCENTAGE),
+            spaced("(?:ok)?lch", NUMBER_OR_PERCENTAGE, NUMBER_OR_PERCENTAGE, HUE),
+            // The older form, which only rgb and hsl have: commas throughout.
+            commas("rgba?", NUMBER_OR_PERCENTAGE, NUMBER_OR_PERCENTAGE, NUMBER_OR_PERCENTAGE),
+            commas("hsla?", HUE, PERCENTAGE, PERCENTAGE));
 
     private ColourForm() {
     }
 
     /** Whether the whole text is one colour. */
     static boolean matches(String text) {
-        return NAMES.contains(text) || HEX.matcher(text).matches() || SPACED.matcher(text).matches()
-                || COMMAS.matcher(text).matches();
+        return NAMES.contains(text) || HEX.matcher(text).matches()
+                || FUNCTIONS.stream().anyMatch(function -> function.matcher(text).matches());
+    }
+
+    /** Three components separated by spaces, the alpha after a slash. */
+    private static Pattern spaced(String name, String first, String second, String third) {
+        return Pattern.compile(name + "\\( *" + first + " +" + second + " +" + third
+                + "(?: */ *" + NUMBER_OR_PERCENTAGE + ")? *\\)");
+    }
+
+    /** Three components and the alpha, separated by commas. */
+    private static Pattern commas(String name, String first, String second, String third) {
+        return Pattern.compile(name + "\\( *" + first + " *, *" + second + " *, *" + third
+                + "(?: *, *" + NUMBER_OR_PERCENTAGE + ")? *\\)");
     }
 }

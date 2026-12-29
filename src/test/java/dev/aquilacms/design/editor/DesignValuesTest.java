@@ -76,6 +76,18 @@ class DesignValuesTest {
     }
 
     @Test
+    void refusesAColourThatSassWouldNotCompile() {
+        for (String value : new String[] {"rgb(10 +20 30)", "lab(50% +10 20)", "hsl(210, 50, 36)",
+                "rgb(47deg 93 138)", "hsl(50% 50% 50%)", "oklch(50% 0.1 50%)", "oklab(0.5 10deg 0)",
+                "rgb(10 20 30 / 1turn)", "hsl(210 50 36%)", "hwb(210 18% 46)", "hwb(210, 18%, 46%)",
+                "lch(38%, 30, 264)", "rgb(+1 2 3)"}) {
+            assertThat(problemsWith("color-primary", value)).as(value).containsOnlyKeys("color-primary");
+        }
+        // Sass does not look inside the shadow's string, so a colour there has to be refused here.
+        assertThat(problemsWith("shadow", "0 1px 2px rgb(47deg 1 1)")).containsOnlyKeys("shadow");
+    }
+
+    @Test
     void anOptionalValueMayBeEmpty() {
         List<ValueDefinition> optional = DesignValues.DEFINITIONS.stream().filter(ValueDefinition::optional).toList();
         assertThat(optional).extracting(ValueDefinition::name).containsExactly("radius-small", "radius-large",
