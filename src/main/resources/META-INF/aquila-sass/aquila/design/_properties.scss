@@ -9,11 +9,11 @@
     $names: list.append($names, '#{$name}');
   }
   @each $name in $names {
-    $colour: named-color($name);
-    --aq-color-#{$name}: #{$colour};
-    --aq-color-#{$name}-light: #{light($colour)};
-    --aq-color-#{$name}-dark: #{dark($colour)};
-    --aq-on-#{$name}: #{on($colour)};
+    $color: named-color($name);
+    --aq-color-#{$name}: #{$color};
+    --aq-color-#{$name}-light: #{light($color)};
+    --aq-color-#{$name}-dark: #{dark($color)};
+    --aq-on-#{$name}: #{on($color)};
   }
   @for $step from 1 through 8 {
     --aq-space-#{$step}: #{space($step)};

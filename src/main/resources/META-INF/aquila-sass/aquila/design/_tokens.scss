@@ -76,7 +76,7 @@ $_font-stacks: (
 }
 
 // "#{...}" compares names as text, so that a key Sass reads as a colour, such as navy, is a name like any other.
-@each $name, $colour in $colors {
+@each $name, $color in $colors {
   @if map.has-key(_built-in-colors(), '#{$name}') {
     @error "The colour '#{$name}' is built in. Set $color-#{$name}, or choose another name.";
   }
@@ -90,9 +90,9 @@ $_font-stacks: (
     @return map.get($built-in, $key);
   }
   $names: map.keys($built-in);
-  @each $own, $colour in $colors {
+  @each $own, $color in $colors {
     @if '#{$own}' == $key {
-      @return $colour;
+      @return $color;
     }
     $names: list.append($names, '#{$own}', comma);
   }
@@ -125,19 +125,19 @@ $_font-stacks: (
   @error "There is no radius '#{$key}'. The radii are: small, base, large.";
 }
 
-@function light($colour) {
-  @return color.scale($colour, $lightness: 40%);
+@function light($color) {
+  @return color.scale($color, $lightness: 40%);
 }
 
-@function dark($colour) {
-  @return color.scale($colour, $lightness: -30%);
+@function dark($color) {
+  @return color.scale($color, $lightness: -30%);
 }
 
 // White or near-black, whichever is easier to read on the colour (WCAG contrast ratio).
-@function on($colour) {
+@function on($color) {
   $white: #ffffff;
   $black: #111111;
-  @if _contrast($colour, $white) >= _contrast($colour, $black) {
+  @if _contrast($color, $white) >= _contrast($color, $black) {
     @return $white;
   }
   @return $black;
@@ -185,11 +185,11 @@ $_font-stacks: (
   }
 }
 
-@function _luminance($colour) {
+@function _luminance($color) {
   $weights: ('red': 0.2126, 'green': 0.7152, 'blue': 0.0722);
   $sum: 0;
   @each $channel, $weight in $weights {
-    $value: math.div(color.channel($colour, $channel, $space: rgb), 255);
+    $value: math.div(color.channel($color, $channel, $space: rgb), 255);
     @if $value <= 0.04045 {
       $value: math.div($value, 12.92);
     } @else {
