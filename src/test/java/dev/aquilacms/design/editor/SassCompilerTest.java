@@ -3,12 +3,17 @@ package dev.aquilacms.design.editor;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class SassCompilerTest {
 
@@ -47,14 +52,114 @@ class SassCompilerTest {
     }
 
     @Test
-    void doesNotBlockOnALotOfOutput() throws IOException {
-        SassCompiler compiler = new SassCompiler(site("head -c 2000000 /dev/zero | tr '\\0' x"),
-                Duration.ofSeconds(30));
+    void returnsTheEndOfALotOfOutput() throws IOException {
+        // Each \u00e9 is two bytes, so that the 64 KB begin inside one.
+        SassCompiler compiler = new SassCompiler(
+                site("head -c 1000000 /dev/zero | sed 's/\\x00/\u00e9/g'; echo; echo end"), Duration.ofSeconds(30));
 
         SassCompiler.Result result = compiler.compile();
 
         assertThat(result.compiled()).isTrue();
-        assertThat(result.output()).hasSize(2_000_000);
+        assertThat(result.output()).endsWith("\u00e9\nend\n").matches("\u00e9+\nend\n");
+        assertThat(result.output().getBytes(StandardCharsets.UTF_8)).hasSize(64 * 1024 - 1);
+    }
+
+    @Test
+    void reportsThatThereIsNoPlaceForTheOutput() throws IOException {
+        SiteSource site = site("touch started");
+
+        SassCompiler.Result result =
+                new SassCompiler(site, Duration.ofSeconds(30), folder.resolve("missing")).compile();
+
+        assertThat(result.compiled()).isFalse();
+        assertThat(result.output()).startsWith("The build could not be started: no file could be made for its output");
+        assertThat(folder.resolve("started")).doesNotExist();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void reportsThatTheOutputCannotBeRead(int exit, @TempDir Path logs) throws IOException {
+        SassCompiler compiler =
+                new SassCompiler(site("rm " + logs + "/*; exit " + exit), Duration.ofSeconds(30), logs);
+
+        SassCompiler.Result result = compiler.compile();
+
+        assertThat(result.compiled()).isFalse();
+        assertThat(result.output())
+                .startsWith("The build ended with exit code " + exit + ", but its output could not be read");
+    }
+
+    @Test
+    void stopsABuildWhoseInputCannotBeClosed(@TempDir Path logs) throws IOException {
+        Process build = new ProcessBuilder("sleep", "60").start();
+        SassCompiler compiler = new SassCompiler(site("exit 0"), Duration.ofSeconds(30), logs);
+
+        SassCompiler.Result result =
+                compiler.finish(new WithoutInput(build), Files.createFile(logs.resolve("build.log")));
+
+        assertThat(result.compiled()).isFalse();
+        assertThat(result.output()).startsWith("The build was stopped, because its input could not be closed");
+        assertThat(build.isAlive()).isFalse();
+    }
+
+    /** A running process whose input fails when it is closed. */
+    private static final class WithoutInput extends Process {
+
+        private final Process process;
+
+        WithoutInput(Process process) {
+            this.process = process;
+        }
+
+        @Override
+        public OutputStream getOutputStream() {
+            return new OutputStream() {
+                @Override
+                public void write(int b) {
+                }
+
+                @Override
+                public void close() throws IOException {
+                    throw new IOException("Broken pipe");
+                }
+            };
+        }
+
+        @Override
+        public InputStream getInputStream() {
+            return process.getInputStream();
+        }
+
+        @Override
+        public InputStream getErrorStream() {
+            return process.getErrorStream();
+        }
+
+        @Override
+        public int waitFor() throws InterruptedException {
+            return process.waitFor();
+        }
+
+        @Override
+        public int exitValue() {
+            return process.exitValue();
+        }
+
+        @Override
+        public void destroy() {
+            process.destroy();
+        }
+
+        @Override
+        public Process destroyForcibly() {
+            process.destroyForcibly();
+            return this;
+        }
+
+        @Override
+        public ProcessHandle toHandle() {
+            return process.toHandle();
+        }
     }
 
     @Test

@@ -42,7 +42,8 @@ final class FontFileName {
 
     /**
      * The face that a file of a family is, going by its name. A variable font holds every weight; otherwise the last
-     * weight named is the one, {@code normal} aside. A number in hundreds is a weight, unless it follows a {@code v} and so is a version.
+     * weight named is the one, {@code normal} aside. A number in hundreds is a weight, unless it follows a {@code v}
+     * and so is a version.
      *
      * @param familyName the name of the family's folder
      * @param fileName   the name of a {@code .woff2} file in it

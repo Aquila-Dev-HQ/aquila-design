@@ -124,6 +124,22 @@ class FontFolderTest {
     }
 
     @Test
+    void saysWhereAFontFileOutsideAFamilysFolderBelongs() throws IOException {
+        font("Inter-Bold.woff2");
+        font("a'b.WOFF2");
+        font("OFL.txt");
+        font("Lora/Lora-Regular.woff2");
+
+        assertThat(families()).containsExactly(
+                new FontFamily("Inter-Bold.woff2", List.of(), List.of(), List.of("Inter-Bold.woff2 is not read; a font"
+                        + " file belongs in a folder that is named after its font family.")),
+                new FontFamily("Lora", List.of(new FontFace("400", "normal", "Lora/Lora-Regular.woff2")), List.of(),
+                        List.of()),
+                new FontFamily("a?b.WOFF2", List.of(), List.of(), List.of("a?b.WOFF2 is not read; a font file belongs"
+                        + " in a folder that is named after its font family.")));
+    }
+
+    @Test
     void refusesAFileNameThatCouldCloseTheString() throws IOException {
         for (String name : new String[] {"a'-400.woff2", "a\"-400.woff2", "a\\-400.woff2", "a#-400.woff2",
                 "a{-400.woff2", "a}-400.woff2", "a\n-400.woff2", "a\u0007-400.woff2", "a\u2028-400.woff2",

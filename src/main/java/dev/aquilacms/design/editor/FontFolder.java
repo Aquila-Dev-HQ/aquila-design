@@ -39,7 +39,7 @@ public final class FontFolder {
 
     /**
      * The folders of the fonts folder, sorted by name; none when there is no fonts folder. A folder that cannot be a
-     * family is listed with its problem and without files.
+     * family is listed with its problem and without files, and so is a {@code .woff2} file outside a family's folder.
      *
      * @param placed the weight and style given to a file by hand, by the file relative to the fonts folder; it wins
      *               over what the file's name says, also when another file's name says the same weight and style, and
@@ -55,8 +55,10 @@ public final class FontFolder {
             if (Files.isSymbolicLink(entry)) {
                 families.add(refused(name, "is a link, which is not followed."));
             } else if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
-                // A file beside the family folders belongs to no family.
-                continue;
+                if (isWoff2(name)) {
+                    families.add(refused(name, "is not read; a font file belongs in a folder that is named after its"
+                            + " font family."));
+                }
             } else if (BUILT_IN_FONTS.containsKey(name)) {
                 families.add(refused(name, "has the name of a built-in font; give the folder another name."));
             } else if (!isFamilyName(name)) {
@@ -104,8 +106,8 @@ public final class FontFolder {
         return shown.toString();
     }
 
-    private static FontFamily refused(String folder, String reason) {
-        String name = shown(folder);
+    private static FontFamily refused(String entry, String reason) {
+        String name = shown(entry);
         return new FontFamily(name, List.of(), List.of(), List.of(name + " " + reason));
     }
 
