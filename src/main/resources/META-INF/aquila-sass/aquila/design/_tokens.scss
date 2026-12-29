@@ -1,0 +1,108 @@
+// The values a site can set, and what is derived from them. This file emits no CSS, so a component's stylesheet can
+// use it without repeating the custom properties.
+//
+// A site changes a value when it first loads the module:
+//   @use 'aquila/design' with ($color-primary: #b3261e);
+@use 'sass:color';
+@use 'sass:list';
+@use 'sass:map';
+@use 'sass:math';
+
+// Colours
+$color-primary: #2f5d8a !default;
+$color-secondary: #6b4f9e !default;
+$color-text: #1c1f23 !default;
+$color-background: #ffffff !default;
+$color-border: #d5d9de !default;
+$color-success: #2e7d32 !default;
+$color-warning: #b26a00 !default;
+$color-error: #b3261e !default;
+
+// Spacing and radius
+$space: 8px !default;
+$radius: 4px !default;
+
+// Typography
+$font-text: 'system-sans' !default;
+$font-heading: 'system-sans' !default;
+$font-code: 'system-mono' !default;
+$font-size: 16px !default;
+$heading-scale: 1.25 !default;
+// The font families a site declares, by name.
+$font-families: () !default;
+
+// Layout
+$content-width: 72rem !default;
+$breakpoint-small: 36rem !default;
+$breakpoint-medium: 48rem !default;
+$breakpoint-large: 64rem !default;
+$breakpoint-xlarge: 80rem !default;
+
+// Shadows: none, soft or strong
+$shadow: soft !default;
+
+@function space($steps) {
+  @return $space * $steps;
+}
+
+@function light($colour) {
+  @return color.scale($colour, $lightness: 40%);
+}
+
+@function dark($colour) {
+  @return color.scale($colour, $lightness: -30%);
+}
+
+// White or near-black, whichever is easier to read on the colour (WCAG contrast ratio).
+@function on($colour) {
+  $white: #ffffff;
+  $black: #111111;
+  @if _contrast($colour, $white) >= _contrast($colour, $black) {
+    @return $white;
+  }
+  @return $black;
+}
+
+// The size of an h1 to h6. From h5 down, headings are the size of the text.
+@function heading-size($level) {
+  @return $font-size * math.pow($heading-scale, math.max(5 - $level, 0));
+}
+
+// Styles for screens at least as wide as the named breakpoint: small, medium, large or xlarge.
+@mixin breakpoint($name) {
+  $widths: (
+    'small': $breakpoint-small,
+    'medium': $breakpoint-medium,
+    'large': $breakpoint-large,
+    'xlarge': $breakpoint-xlarge,
+  );
+  // "#{...}" makes a quoted and an unquoted name the same key.
+  $key: '#{$name}';
+  @if not map.has-key($widths, $key) {
+    @error 'Unknown breakpoint "#{$name}". Use one of: #{list.join(map.keys($widths), (), comma)}.';
+  }
+  @media (min-width: map.get($widths, $key)) {
+    @content;
+  }
+}
+
+@function _luminance($colour) {
+  $weights: ('red': 0.2126, 'green': 0.7152, 'blue': 0.0722);
+  $sum: 0;
+  @each $channel, $weight in $weights {
+    $value: math.div(color.channel($colour, $channel, $space: rgb), 255);
+    @if $value <= 0.04045 {
+      $value: math.div($value, 12.92);
+    } @else {
+      $value: math.pow(math.div($value + 0.055, 1.055), 2.4);
+    }
+    $sum: $sum + $weight * $value;
+  }
+  @return $sum;
+}
+
+@function _contrast($first, $second) {
+  $a: _luminance($first);
+  $b: _luminance($second);
+  @return math.div(math.max($a, $b) + 0.05, math.min($a, $b) + 0.05);
+}

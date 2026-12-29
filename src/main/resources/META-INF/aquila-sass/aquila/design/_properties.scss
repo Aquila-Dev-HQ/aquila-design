@@ -1,0 +1,48 @@
+// The values as CSS custom properties, for stylesheets and scripts that are not compiled with Sass.
+@use 'sass:map';
+@use 'sass:math';
+@use 'sass:string';
+@use 'tokens' as *;
+
+$_colours: (
+  'primary': $color-primary,
+  'secondary': $color-secondary,
+  'text': $color-text,
+  'background': $color-background,
+  'border': $color-border,
+  'success': $color-success,
+  'warning': $color-warning,
+  'error': $color-error,
+);
+
+// Unquoted, so that Sass prints them as written and does not rewrite rgb().
+$_shadows: (
+  'none': string.unquote('none'),
+  'soft': string.unquote('0 1px 3px rgb(0 0 0 / 0.12)'),
+  'strong': string.unquote('0 4px 12px rgb(0 0 0 / 0.2)'),
+);
+
+@if not map.has-key($_shadows, '#{$shadow}') {
+  @error 'Unknown shadow "#{$shadow}". Use none, soft or strong.';
+}
+
+:root {
+  @each $name, $colour in $_colours {
+    --aq-color-#{$name}: #{$colour};
+    --aq-color-#{$name}-light: #{light($colour)};
+    --aq-color-#{$name}-dark: #{dark($colour)};
+    --aq-on-#{$name}: #{on($colour)};
+  }
+  @for $step from 1 through 8 {
+    --aq-space-#{$step}: #{space($step)};
+  }
+  --aq-radius-small: #{math.div($radius, 2)};
+  --aq-radius: #{$radius};
+  --aq-radius-large: #{$radius * 2};
+  --aq-font-size: #{$font-size};
+  @for $level from 1 through 6 {
+    --aq-font-size-h#{$level}: #{heading-size($level)};
+  }
+  --aq-content-width: #{$content-width};
+  --aq-shadow: #{map.get($_shadows, '#{$shadow}')};
+}

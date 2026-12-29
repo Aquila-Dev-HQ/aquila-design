@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <!-- The Aquila platform's parent, for the versions it pins (Spring Boot, Node, the front-end plugin), as a Spring
+       Boot app inherits spring-boot-starter-parent. It lives in another repository (aquila-cms), so Maven takes it
+       from Maven Central, or from the local repository (~/.m2) when it is a version you built yourself with
+       "mvn install" there; the empty relativePath says "don't look in the folder above". -->
+  <parent>
+    <groupId>dev.aquila-cms</groupId>
+    <artifactId>aquila-cms-parent</artifactId>
+    <version>0.1.0</version>
+    <relativePath/>
+  </parent>
+
+  <artifactId>aquila-design</artifactId>
+  <!-- This module's own version; it need not match the platform's. -->
+  <version>0.1.0-SNAPSHOT</version>
+  <packaging>jar</packaging>
+  <name>Aquila design system</name>
+  <description>Design values for a site built on Aquila CMS, in Sass: colours, spacing, radius, typography, layout and shadows.</description>
+  <url>https://github.com/Aquila-Dev-HQ/aquila-design</url>
+  <licenses>
+    <license>
+      <name>Apache-2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+  <developers>
+    <developer>
+      <name>Aquila CMS authors</name>
+      <email>dev-aquila@proton.me</email>
+    </developer>
+  </developers>
+  <scm>
+    <connection>scm:git:https://github.com/Aquila-Dev-HQ/aquila-design.git</connection>
+    <developerConnection>scm:git:https://github.com/Aquila-Dev-HQ/aquila-design.git</developerConnection>
+    <url>https://github.com/Aquila-Dev-HQ/aquila-design</url>
+  </scm>
+
+  <properties>
+    <!-- The Aquila platform version this module is built and tested against. -->
+    <aquila.version>0.1.0</aquila.version>
+  </properties>
+
+  <dependencies>
+    <!-- The CMS this module adds to; it brings aquila-core, Spring MVC, JPA and validation with it -->
+    <dependency>
+      <groupId>dev.aquila-cms</groupId>
+      <artifactId>aquila-cms</artifactId>
+      <version>${aquila.version}</version>
+    </dependency>
+
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <!-- The licence travels inside the jar. -->
+      <resource>
+        <directory>${project.basedir}</directory>
+        <includes>
+          <include>LICENSE</include>
+        </includes>
+        <targetPath>META-INF</targetPath>
+      </resource>
+    </resources>
+    <plugins>
+      <!-- Compiles the entry files in src/test/sass against the Sass the jar carries, so that the tests can read the
+           CSS a site would get. The jar holds Sass only: a site compiles it with its own values. -->
+      <plugin>
+        <groupId>io.github.cleydyr</groupId>
+        <artifactId>dart-sass-maven-plugin</artifactId>
+        <version>1.5.0</version>
+        <configuration>
+          <!-- The version of the Sass compiler itself, downloaded on the first build. -->
+          <version>2.3.0</version>
+          <!-- No source maps: nothing reads them, and their comment would be the only text in an otherwise empty file. -->
+          <noSourceMap>true</noSourceMap>
+        </configuration>
+        <executions>
+          <execution>
+            <id>compile-test-sass</id>
+            <goals><goal>compile-sass</goal></goals>
+            <phase>generate-test-resources</phase>
+            <configuration>
+              <inputFolder>${project.basedir}/src/test/sass</inputFolder>
+              <outputFolder>${project.build.directory}/test-css</outputFolder>
+              <loadPaths>
+                <loadPath>${project.basedir}/src/main/resources/META-INF/aquila-sass</loadPath>
+              </loadPaths>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <!-- Writes META-INF/spring-configuration-metadata.json into the jar, from which IDEs complete the module's
+           settings in application.yml. The compiler has to be told by name to run such a processor: since Java 23 it
+           no longer looks for them among the dependencies. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <configuration>
+          <annotationProcessorPaths>
+            <path>
+              <groupId>org.springframework.boot</groupId>
+              <artifactId>spring-boot-configuration-processor</artifactId>
+              <version>${spring-boot.version}</version>
+            </path>
+          </annotationProcessorPaths>
+        </configuration>
+      </plugin>
+      <!-- Failsafe runs *IT classes (integration tests that start Spring) during "mvn verify"; surefire runs unit tests. -->
+      <plugin>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <executions>
+          <execution>
+            <goals>
+              <goal>integration-test</goal>
+              <goal>verify</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>
