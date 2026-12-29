@@ -55,9 +55,10 @@ onBeforeUnmount(() => faces.remove())
 </template>
 
 <style scoped>
+/* The frame belongs to the screen, not to the samples: its edge, corners and padding stay as they are whatever the
+   values say. Only the page's own background and text colour show through it. */
 .aq-preview {
-  max-width: var(--aq-content-width);
-  padding: var(--aq-space-3);
+  padding: 1.5rem;
   overflow: auto;
   font-family: var(--aq-font-text);
   font-size: var(--aq-font-size);
@@ -66,8 +67,8 @@ onBeforeUnmount(() => faces.remove())
   letter-spacing: normal;
   color: var(--aq-color-text);
   background-color: var(--aq-color-background);
-  border: 1px solid var(--aq-color-border);
-  border-radius: var(--aq-radius);
+  border: 1px solid var(--ui-border, #d5d9de);
+  border-radius: 0.5rem;
 }
 h1,
 h2,
