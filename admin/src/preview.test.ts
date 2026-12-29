@@ -47,7 +47,7 @@ describe('previewProperties', () => {
     expect(properties['--aq-font-heading']).toBe('system-ui, -apple-system, "Segoe UI", Roboto, sans-serif')
   })
 
-  it('gives every colour its four properties', () => {
+  it('gives every color its four properties', () => {
     const properties = previewProperties(values())
     for (const name of ['primary', 'secondary', 'text', 'background', 'border', 'success', 'warning', 'error']) {
       expect(properties[`--aq-color-${name}`]).toBe(defaultValues()[`color-${name}`])
@@ -59,7 +59,7 @@ describe('previewProperties', () => {
     expect(properties['--aq-shadow']).toBe('0 1px 3px rgb(0 0 0 / 0.12)')
   })
 
-  it('aSitesColourGetsItsFourProperties', () => {
+  it('aSitesColorGetsItsFourProperties', () => {
     const properties = previewProperties(values({ 'color-brand-accent': '#e07a1f' }))
     expect(properties['--aq-color-brand-accent']).toBe('#e07a1f')
     expect(properties['--aq-color-brand-accent-light']).toBe('color-mix(in srgb, #e07a1f, white 40%)')
@@ -68,19 +68,19 @@ describe('previewProperties', () => {
   })
 
   it.each(['rebeccapurple', 'rgb(10 20 30 / 0.5)', 'hsl(120deg, 50%, 40%)', 'oklch(0.6 0.1 200)'])(
-    'aColourThatIsNotHexStillPreviews (%s)',
-    (colour) => {
-      const properties = previewProperties(values({ 'color-primary': colour }))
-      expect(properties['--aq-color-primary']).toBe(colour)
-      expect(properties['--aq-color-primary-light']).toBe(`color-mix(in srgb, ${colour}, white 40%)`)
-      expect(properties['--aq-on-primary']).toContain(`from ${colour} xyz`)
+    'aColorThatIsNotHexStillPreviews (%s)',
+    (color) => {
+      const properties = previewProperties(values({ 'color-primary': color }))
+      expect(properties['--aq-color-primary']).toBe(color)
+      expect(properties['--aq-color-primary-light']).toBe(`color-mix(in srgb, ${color}, white 40%)`)
+      expect(properties['--aq-on-primary']).toContain(`from ${color} xyz`)
     },
   )
 
   describe('takes and refuses what a save does', () => {
-    const { names, colours, shadows } = samples
+    const { names, colors, shadows } = samples
     it.each([
-      ['color-primary', '--aq-color-primary', [...names, ...colours.accepted], colours.refused],
+      ['color-primary', '--aq-color-primary', [...names, ...colors.accepted], colors.refused],
       ['shadow', '--aq-shadow', shadows.accepted, shadows.refused],
     ])('%s', (name, property, accepted, refused) => {
       for (const value of accepted) expect(previewProperties(values({ [name]: value }))[property], value).toBe(value)
@@ -105,7 +105,7 @@ describe('previewProperties', () => {
       expect(performance.now() - start).toBeLessThan(200)
     })
 
-    it('a colour named like a shade', () => {
+    it('a color named like a shade', () => {
       const properties = previewProperties(values({ 'color-primary-light': '#000000', 'color-accent-dark': '#000000' }))
       expect(properties['--aq-color-primary-light']).toContain('color-mix(')
       expect(properties).not.toHaveProperty(['--aq-color-accent-dark'])

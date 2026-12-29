@@ -8,7 +8,7 @@ const definition = (name: string) => definitions().find((d) => d.name === name)!
 const field = (name: string, modelValue: string, more: Record<string, unknown> = {}) =>
   mount(ValueField, { props: { definition: definition(name), modelValue, ...more }, global: { components } })
 
-it('shows a colour as text, a swatch and the picker, which writes hex', async () => {
+it('shows a color as text, a swatch and the picker, which writes hex', async () => {
   const w = field('color-primary', 'rgb(1 2 3)')
   expect(w.get('input:not([type])').element).toHaveProperty('value', 'rgb(1 2 3)')
   expect(w.get('[data-test="swatch"]').attributes('style')).toContain('background-color: rgb(1, 2, 3)')

@@ -38,12 +38,12 @@ public final class ValuesFile {
     /**
      * What a readable file holds.
      *
-     * @param values  all the values, by name, in definition order: those in the file and the defaults of those that are
-     *                not; an optional value that is not set is empty
-     * @param colours the site's own colours, in the order of the file
-     * @param faces   the faces of the font families the file declares, in the order of the file
+     * @param values all the values, by name, in definition order: those in the file and the defaults of those that are
+     *               not; an optional value that is not set is empty
+     * @param colors the site's own colours, in the order of the file
+     * @param faces  the faces of the font families the file declares, in the order of the file
      */
-    public record Values(String fingerprint, Map<String, String> values, List<NamedColour> colours,
+    public record Values(String fingerprint, Map<String, String> values, List<NamedColor> colors,
             List<FontFace> faces) implements Reading {
     }
 
@@ -54,7 +54,7 @@ public final class ValuesFile {
     private static final String HEADER = "// Written by the Design screen of aquila-design. "
             + "Values may be changed here by hand; other comments are not kept.\n";
     private static final String TOKENS = "aquila/design/tokens";
-    private static final String COLOURS = "colors";
+    private static final String COLORS = "colors";
     private static final String NO_FILE = "none";
     private static final String FONT_FAMILIES = "font-families";
 
@@ -89,12 +89,12 @@ public final class ValuesFile {
         String fingerprint = fingerprint(bytes);
         String content = new String(bytes, StandardCharsets.UTF_8);
         Map<String, String> values = DesignValues.defaults();
-        List<NamedColour> colours = new ArrayList<>();
+        List<NamedColor> colors = new ArrayList<>();
         List<FontFace> faces = new ArrayList<>();
         List<String> problems = new ArrayList<>();
-        parse(content, values, colours, faces, problems);
+        parse(content, values, colors, faces, problems);
         return problems.isEmpty()
-                ? new Values(fingerprint, Collections.unmodifiableMap(values), List.copyOf(colours),
+                ? new Values(fingerprint, Collections.unmodifiableMap(values), List.copyOf(colors),
                         List.copyOf(faces))
                 : new Unreadable(fingerprint, content, List.copyOf(problems));
     }
@@ -103,15 +103,15 @@ public final class ValuesFile {
      * Replaces the file with these values, in one step: a reader sees the old file or the new one.
      *
      * @param values   the values, by name; an optional one that is absent or empty is left out of the file
-     * @param colours  the site's own colours
+     * @param colors   the site's own colours
      * @param families the font families; each with at least one face is declared, the others are left out
      * @return the fingerprint of the file as it was written
      * @throws IllegalArgumentException when a name is missing or unknown, a value or a colour is not written as its
      *                                  kind is, or a family or a face cannot be written; nothing is written then
      */
-    public String write(Map<String, String> values, List<NamedColour> colours, List<FontFamily> families) {
+    public String write(Map<String, String> values, List<NamedColor> colors, List<FontFamily> families) {
         Map<String, String> problems = DesignValues.formProblems(values);
-        problems.putAll(DesignValues.validateColours(colours));
+        problems.putAll(DesignValues.validateColors(colors));
         if (!problems.isEmpty()) {
             throw new IllegalArgumentException("These values cannot be written: " + problems);
         }
@@ -124,8 +124,8 @@ public final class ValuesFile {
             boolean quoted = definition.kind() == ValueKind.FONT || definition.kind() == ValueKind.SHADOW;
             appendEntry(content, definition.name(), quoted ? "'" + value + "'" : value);
         }
-        appendEntry(content, COLOURS, colours.stream()
-                .map(colour -> "'" + colour.name() + "': " + colour.value())
+        appendEntry(content, COLORS, colors.stream()
+                .map(color -> "'" + color.name() + "': " + color.value())
                 .collect(Collectors.joining(", ", "(", ")")));
         appendEntry(content, FONT_FAMILIES, fontFamilies(families));
         byte[] bytes = content.append(");\n").toString().getBytes(StandardCharsets.UTF_8);
@@ -188,7 +188,7 @@ public final class ValuesFile {
     }
 
     /** Puts the file's values over the defaults, takes its colours and faces, and collects what is wrong with it. */
-    private static void parse(String content, Map<String, String> values, List<NamedColour> colours,
+    private static void parse(String content, Map<String, String> values, List<NamedColor> colors,
             List<FontFace> faces, List<String> problems) {
         // A byte order mark, which some editors put first.
         String text = content.startsWith("\uFEFF") ? content.substring(1) : content;
@@ -206,7 +206,7 @@ public final class ValuesFile {
         if (start.group(1) != null) {
             List<String> entries = new ArrayList<>();
             end = SassText.split(code, end, entries);
-            readEntries(entries, values, colours, faces, problems);
+            readEntries(entries, values, colors, faces, problems);
             if (end < 0) {
                 problems.add("The brackets after \"with\" are not closed.");
                 return;
@@ -218,7 +218,7 @@ public final class ValuesFile {
         }
     }
 
-    private static void readEntries(List<String> entries, Map<String, String> values, List<NamedColour> colours,
+    private static void readEntries(List<String> entries, Map<String, String> values, List<NamedColor> colors,
             List<FontFace> faces, List<String> problems) {
         Map<String, ValueDefinition> definitions = new LinkedHashMap<>();
         DesignValues.DEFINITIONS.forEach(definition -> definitions.put(definition.name(), definition));
@@ -247,8 +247,8 @@ public final class ValuesFile {
                             // What is only too long is not repeated.
                             + (problem.startsWith("must ") ? ", not: " + written : "."));
                 }
-            } else if (name.equals(COLOURS)) {
-                readColours(written, colours, problems);
+            } else if (name.equals(COLORS)) {
+                readColors(written, colors, problems);
             } else if (name.equals(FONT_FAMILIES)) {
                 readFontFamilies(written, faces, problems);
             } else {
@@ -258,29 +258,29 @@ public final class ValuesFile {
     }
 
     /** Takes the colours of a {@code $colors} map, or says why it cannot be read. */
-    private static void readColours(String written, List<NamedColour> colours, List<String> problems) {
+    private static void readColors(String written, List<NamedColor> colors, List<String> problems) {
         if (!isBracketed(written)) {
-            problems.add("$" + COLOURS + " must be a map of names and colours in brackets, not: " + written);
+            problems.add("$" + COLORS + " must be a map of names and colors in brackets, not: " + written);
             return;
         }
         List<String> entries = new ArrayList<>();
         SassText.split(written, 1, entries);
-        List<NamedColour> found = new ArrayList<>();
+        List<NamedColor> found = new ArrayList<>();
         for (String entry : entries) {
             Matcher matcher = MAP_ENTRY.matcher(entry);
             // Unquoted, these three are not text to Sass.
             if (!matcher.matches() || Set.of("null", "true", "false").contains(matcher.group(1))) {
-                problems.add("$" + COLOURS + " holds what is not \"name: colour\": " + written);
+                problems.add("$" + COLORS + " holds what is not \"name: color\": " + written);
                 return;
             }
-            found.add(new NamedColour(unquoted(matcher.group(1)), matcher.group(2).strip()));
+            found.add(new NamedColor(unquoted(matcher.group(1)), matcher.group(2).strip()));
         }
-        DesignValues.validateColours(found).forEach((key, problem) -> {
+        DesignValues.validateColors(found).forEach((key, problem) -> {
             int index = Integer.parseInt(key.substring(key.indexOf('[') + 1, key.indexOf(']')));
-            problems.add("$" + COLOURS + ": " + entries.get(index) + " cannot be read; the "
+            problems.add("$" + COLORS + ": " + entries.get(index) + " cannot be read; the "
                     + key.substring(key.indexOf('.') + 1) + " " + problem + ".");
         });
-        colours.addAll(found);
+        colors.addAll(found);
     }
 
     /** Takes the faces of a {@code $font-families} map, or says why it cannot be read. */

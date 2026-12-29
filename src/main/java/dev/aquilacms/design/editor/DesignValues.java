@@ -15,14 +15,14 @@ public final class DesignValues {
 
     /** In the order they are written to the values file. */
     public static final List<ValueDefinition> DEFINITIONS = List.of(
-            colour("color-primary", "Primary", "#2f5d8a"),
-            colour("color-secondary", "Secondary", "#6b4f9e"),
-            colour("color-text", "Text", "#1c1f23"),
-            colour("color-background", "Background", "#ffffff"),
-            colour("color-border", "Border", "#d5d9de"),
-            colour("color-success", "Success", "#2e7d32"),
-            colour("color-warning", "Warning", "#b26a00"),
-            colour("color-error", "Error", "#b3261e"),
+            color("color-primary", "Primary", "#2f5d8a"),
+            color("color-secondary", "Secondary", "#6b4f9e"),
+            color("color-text", "Text", "#1c1f23"),
+            color("color-background", "Background", "#ffffff"),
+            color("color-border", "Border", "#d5d9de"),
+            color("color-success", "Success", "#2e7d32"),
+            color("color-warning", "Warning", "#b26a00"),
+            color("color-error", "Error", "#b3261e"),
             length("space", "spacing", "Space", "8px"),
             length("radius", "radius", "Radius", "4px"),
             optionalLength("radius-small", "radius", "Small radius"),
@@ -49,8 +49,8 @@ public final class DesignValues {
     private static final List<String> BREAKPOINTS =
             List.of("breakpoint-small", "breakpoint-medium", "breakpoint-large", "breakpoint-xlarge");
 
-    private static final Set<String> BUILT_IN_COLOURS = DEFINITIONS.stream()
-            .filter(definition -> definition.kind() == ValueKind.COLOUR)
+    private static final Set<String> BUILT_IN_COLORS = DEFINITIONS.stream()
+            .filter(definition -> definition.kind() == ValueKind.COLOR)
             .map(definition -> definition.name().substring("color-".length()))
             .collect(Collectors.toUnmodifiableSet());
 
@@ -59,23 +59,23 @@ public final class DesignValues {
     private static final int MAX_LENGTH = 500;
     private static final String TOO_LONG = "is too long: at most " + MAX_LENGTH + " characters";
 
-    // Each is matched against the whole value. Nothing they, or ColourForm, accept can end the statement a value is
+    // Each is matched against the whole value. Nothing they, or ColorForm, accept can end the statement a value is
     // written into.
     private static final Pattern LENGTH = Pattern.compile("([0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(px|rem)");
     private static final Pattern NUMBER = Pattern.compile("[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+");
     // A font is written inside single quotes: no quote, backslash, line break or # (which starts interpolation).
     static final Pattern FONT = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} _.-]*");
 
-    private static final Pattern COLOUR_NAME = Pattern.compile("[a-z][a-z0-9-]{0,39}");
-    // A shadow is written inside single quotes; its layers hold only what SHADOW_LENGTH, "inset" and ColourForm accept.
+    private static final Pattern COLOR_NAME = Pattern.compile("[a-z][a-z0-9-]{0,39}");
+    // A shadow is written inside single quotes; its layers hold only what SHADOW_LENGTH, "inset" and ColorForm accept.
     private static final Pattern SHADOW_LENGTH =
             Pattern.compile("0|[+-]?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:px|rem|em)");
 
     private static final Pattern SHADOW_LAYERS = Pattern.compile(" *,(?![^()]*\\)) *");
     private static final Pattern SHADOW_PARTS = Pattern.compile(" +(?![^()]*\\))");
     private static final Pattern SHADOW_ORDER = Pattern.compile("[ic]*l{2,4}[ic]*");
-    private static final String COLOUR_PROBLEM =
-            "must be a colour: # and hex digits, a CSS colour name, or a function such as rgb() or oklch()";
+    private static final String COLOR_PROBLEM =
+            "must be a color: # and hex digits, a CSS color name, or a function such as rgb() or oklch()";
 
     private DesignValues() {
     }
@@ -118,19 +118,19 @@ public final class DesignValues {
      *
      * @return what is wrong, by {@code colors[<index>].name} and {@code colors[<index>].value}; empty when they are valid
      */
-    public static Map<String, String> validateColours(List<NamedColour> colours) {
+    public static Map<String, String> validateColors(List<NamedColor> colors) {
         Map<String, String> problems = new LinkedHashMap<>();
         Set<String> names = new HashSet<>();
-        for (int i = 0; i < colours.size(); i++) {
-            NamedColour colour = colours.get(i);
-            String nameProblem = nameProblem(colour.name());
-            if (nameProblem == null && !names.add(colour.name())) {
-                nameProblem = "is the name of another colour";
+        for (int i = 0; i < colors.size(); i++) {
+            NamedColor color = colors.get(i);
+            String nameProblem = nameProblem(color.name());
+            if (nameProblem == null && !names.add(color.name())) {
+                nameProblem = "is the name of another color";
             }
             if (nameProblem != null) {
                 problems.put("colors[" + i + "].name", nameProblem);
             }
-            String valueProblem = colour.value() == null ? COLOUR_PROBLEM : colourProblem(colour.value());
+            String valueProblem = color.value() == null ? COLOR_PROBLEM : colorProblem(color.value());
             if (valueProblem != null) {
                 problems.put("colors[" + i + "].value", valueProblem);
             }
@@ -138,24 +138,24 @@ public final class DesignValues {
         return problems;
     }
 
-    private static String colourProblem(String value) {
+    private static String colorProblem(String value) {
         if (value.length() > MAX_LENGTH) {
             return TOO_LONG;
         }
-        return ColourForm.matches(value) ? null : COLOUR_PROBLEM;
+        return ColorForm.matches(value) ? null : COLOR_PROBLEM;
     }
 
     private static String nameProblem(String name) {
         if (name != null && name.length() > MAX_LENGTH) {
             return TOO_LONG;
         }
-        if (name == null || !COLOUR_NAME.matcher(name).matches()) {
+        if (name == null || !COLOR_NAME.matcher(name).matches()) {
             return "must be a lower-case letter followed by at most 39 lower-case letters, digits or hyphens";
         }
         if (name.endsWith("-light") || name.endsWith("-dark")) {
-            return "must not end in -light or -dark, which name a colour's shades";
+            return "must not end in -light or -dark, which name a color's shades";
         }
-        return BUILT_IN_COLOURS.contains(name) ? "is the name of a built-in colour" : null;
+        return BUILT_IN_COLORS.contains(name) ? "is the name of a built-in color" : null;
     }
 
     /**
@@ -186,7 +186,7 @@ public final class DesignValues {
             return TOO_LONG;
         }
         return switch (definition.kind()) {
-            case COLOUR -> colourProblem(value);
+            case COLOR -> colorProblem(value);
             case LENGTH -> LENGTH.matcher(value).matches() ? null : "must be a number followed by px or rem";
             case NUMBER -> NUMBER.matcher(value).matches() ? null : "must be a number without a unit";
             case FONT -> FONT.matcher(value).matches() ? null : "must be the name of a font";
@@ -214,7 +214,7 @@ public final class DesignValues {
                 kinds.append('i');
             } else if (SHADOW_LENGTH.matcher(part).matches()) {
                 kinds.append('l');
-            } else if (ColourForm.matches(part)) {
+            } else if (ColorForm.matches(part)) {
                 kinds.append('c');
             } else {
                 return false;
@@ -253,8 +253,8 @@ public final class DesignValues {
         return new BigDecimal(length.substring(0, length.length() - unit(length).length()));
     }
 
-    private static ValueDefinition colour(String name, String label, String defaultValue) {
-        return new ValueDefinition(name, "colors", label, ValueKind.COLOUR, defaultValue, false);
+    private static ValueDefinition color(String name, String label, String defaultValue) {
+        return new ValueDefinition(name, "colors", label, ValueKind.COLOR, defaultValue, false);
     }
 
     private static ValueDefinition length(String name, String group, String label, String defaultValue) {

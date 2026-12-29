@@ -281,14 +281,14 @@ class DesignEditorIT {
         ObjectNode values = defaults();
         values.put("space", "8");
         values.put("font-text", "Nowhere");
-        values.put("colour", "red");
+        values.put("color", "red");
         values.remove("radius");
 
         HttpResponse<String> response = admin.put(DESIGN, """
                 {%s, "colors": [{"name": "accent", "value": "x"}], "faces": {"no.woff2": {}}}"""
                 .formatted(read(values)));
 
-        assertThat(errors(response).propertyNames()).containsExactlyInAnyOrder("space", "font-text", "colour",
+        assertThat(errors(response).propertyNames()).containsExactlyInAnyOrder("space", "font-text", "color",
                 "radius", "colors[0].value", "faces[no.woff2]");
         assertNothingWritten();
     }
@@ -307,12 +307,12 @@ class DesignEditorIT {
         ObjectNode unset = defaults();
         unset.putNull("radius-small");
         invalid.put(body(unset), "radius-small");
-        for (String colours : List.of("null", "{}", "\"red\"")) {
-            invalid.put("{" + values + ", \"colors\": " + colours + "}", "colors");
+        for (String colors : List.of("null", "{}", "\"red\"")) {
+            invalid.put("{" + values + ", \"colors\": " + colors + "}", "colors");
         }
-        for (String colour : List.of("null", "7", "[]", "{}", "{\"name\": null, \"value\": null}",
+        for (String color : List.of("null", "7", "[]", "{}", "{\"name\": null, \"value\": null}",
                 "{\"name\": 7, \"value\": \"red\"}")) {
-            invalid.put("{" + values + ", \"colors\": [" + colour + "]}", "colors[0].name");
+            invalid.put("{" + values + ", \"colors\": [" + color + "]}", "colors[0].name");
         }
         invalid.put("{" + values + ", \"colors\": [{\"name\": \"accent\", \"value\": 7}]}",
                 "colors[0].value");
@@ -395,7 +395,7 @@ class DesignEditorIT {
     }
 
     @Test
-    void savesASitesColour() throws Exception {
+    void savesASitesColor() throws Exception {
         HttpResponse<String> response = admin.put(DESIGN, """
                 {%s, "colors": [{"name": "accent", "value": "#e07a1f"}]}""".formatted(read(defaults())));
 
@@ -405,7 +405,7 @@ class DesignEditorIT {
     }
 
     @Test
-    void rejectsASitesColourNamedAsABuiltIn() throws Exception {
+    void rejectsASitesColorNamedAsABuiltIn() throws Exception {
         HttpResponse<String> response = admin.put(DESIGN, """
                 {%s, "colors": [{"name": "primary", "value": "#e07a1f"}]}""".formatted(read(defaults())));
 
@@ -432,7 +432,7 @@ class DesignEditorIT {
     }
 
     @Test
-    void keepsColoursAndPlacementsWhenTheRequestLeavesThemOut() throws Exception {
+    void keepsColorsAndPlacementsWhenTheRequestLeavesThemOut() throws Exception {
         font("Odd/Odd.woff2");
         assertThat(admin.put(DESIGN, """
                 {%s, "colors": [{"name": "accent", "value": "red"}],

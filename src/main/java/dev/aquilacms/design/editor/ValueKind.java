@@ -6,7 +6,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 public enum ValueKind {
     /** Hex digits after {@code #}, a CSS colour name or a CSS colour function of plain numbers. */
     @JsonProperty("color")
-    COLOUR,
+    COLOR,
     /** A number of 0 or more followed by {@code px} or {@code rem}. */
     @JsonProperty("length")
     LENGTH,

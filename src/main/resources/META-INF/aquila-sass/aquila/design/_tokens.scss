@@ -78,11 +78,11 @@ $_font-stacks: (
 // "#{...}" compares names as text, so that a key Sass reads as a colour, such as navy, is a name like any other.
 @each $name, $color in $colors {
   @if map.has-key(_built-in-colors(), '#{$name}') {
-    @error "The colour '#{$name}' is built in. Set $color-#{$name}, or choose another name.";
+    @error "The color '#{$name}' is built in. Set $color-#{$name}, or choose another name.";
   }
   // The shades of a colour "accent" are named accent-light and accent-dark.
   @if string.slice('#{$name}', -6) == '-light' or string.slice('#{$name}', -5) == '-dark' {
-    @error "The colour '#{$name}' must not end in -light or -dark, which name a colour's shades. Choose another name.";
+    @error "The color '#{$name}' must not end in -light or -dark, which name a color's shades. Choose another name.";
   }
 }
 
@@ -100,7 +100,7 @@ $_font-stacks: (
     }
     $names: list.append($names, '#{$own}', comma);
   }
-  @error "There is no colour '#{$key}'. The colours are: #{$names}.";
+  @error "There is no color '#{$key}'. The colors are: #{$names}.";
 }
 
 @function space($steps) {

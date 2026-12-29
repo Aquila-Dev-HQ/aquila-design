@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
  * What a colour may look like: hex digits, a CSS colour name, or a CSS colour function of plain numbers. No form
  * holds a nested bracket, a quote or a semicolon, so a colour cannot end the statement it is written into.
  */
-final class ColourForm {
+final class ColorForm {
 
     /** The named colours of CSS. */
     static final Set<String> NAMES = Set.of("""
@@ -47,7 +47,7 @@ final class ColourForm {
             commas("rgba?", NUMBER_OR_PERCENTAGE, NUMBER_OR_PERCENTAGE, NUMBER_OR_PERCENTAGE),
             commas("hsla?", HUE, PERCENTAGE, PERCENTAGE));
 
-    private ColourForm() {
+    private ColorForm() {
     }
 
     /** Whether the whole text is one colour. */

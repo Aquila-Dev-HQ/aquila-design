@@ -48,7 +48,7 @@ public class DesignEditorController {
      *                     the folder and the file do not hold the same fonts; false when the file cannot be read
      */
     record Design(boolean readable, List<String> problems, String content, String file, String fingerprint,
-            Map<String, String> values, List<NamedColour> colors, List<ValueDefinition> definitions, List<Font> fonts,
+            Map<String, String> values, List<NamedColor> colors, List<ValueDefinition> definitions, List<Font> fonts,
             List<String> fontProblems, boolean fontsChanged) {
     }
 
@@ -124,7 +124,7 @@ public class DesignEditorController {
                 site.directory().relativize(site.valuesFile()).toString().replace('\\', '/'),
                 reading.fingerprint(),
                 values == null ? null : values.values(),
-                values == null ? null : values.colours(),
+                values == null ? null : values.colors(),
                 DesignValues.DEFINITIONS, fonts, fontProblems, values != null && !declares(values, families));
     }
 
@@ -167,8 +167,8 @@ public class DesignEditorController {
             return conflict("The values file has changed since it was read, so nothing was saved.", List.of());
         }
         Map<String, String> values = requestedValues(body.path("values"), errors);
-        List<NamedColour> colours =
-                body.has("colors") ? requestedColours(body.get("colors"), errors) : onDisk.colours();
+        List<NamedColor> colors =
+                body.has("colors") ? requestedColors(body.get("colors"), errors) : onDisk.colors();
         Map<String, FontFace> faces = body.has("faces") ? requestedFaces(body.get("faces"), errors) : Map.of();
         List<FontFamily> families = fontFolder.families(placements(onDisk.faces(), faces));
 
@@ -178,12 +178,12 @@ public class DesignEditorController {
         if (body.path("values").isObject()) {
             DesignValues.validate(values, fontKeys).forEach(errors::putIfAbsent);
         }
-        DesignValues.validateColours(colours).forEach(errors::putIfAbsent);
+        DesignValues.validateColors(colors).forEach(errors::putIfAbsent);
         if (!errors.isEmpty()) {
             return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(new Errors(errors));
         }
 
-        String written = valuesFile.write(values, colours, families);
+        String written = valuesFile.write(values, colors, families);
         SassCompiler.Result result = compiler.compile();
         return ResponseEntity.ok(new Saved(result.compiled(), result.output(), written));
     }
@@ -210,14 +210,14 @@ public class DesignEditorController {
     }
 
     /** The colours as sent; what is not a text is left null, which the validation of colours refuses. */
-    private static List<NamedColour> requestedColours(JsonNode json, Map<String, String> errors) {
-        List<NamedColour> colours = new ArrayList<>();
+    private static List<NamedColor> requestedColors(JsonNode json, Map<String, String> errors) {
+        List<NamedColor> colors = new ArrayList<>();
         if (!json.isArray()) {
-            errors.put("colors", "must be a list of colours");
-            return colours;
+            errors.put("colors", "must be a list of colors");
+            return colors;
         }
-        json.forEach(colour -> colours.add(new NamedColour(text(colour.path("name")), text(colour.path("value")))));
-        return colours;
+        json.forEach(color -> colors.add(new NamedColor(text(color.path("name")), text(color.path("value")))));
+        return colors;
     }
 
     /** The faces as sent, by file; a weight or style that is not a text is left null. */

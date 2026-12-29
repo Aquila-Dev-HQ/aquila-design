@@ -15,10 +15,10 @@ it('sets the properties on its own root only and shows the samples', () => {
   expect(document.body.getAttribute('style')).toBeNull()
   for (const selector of ['h1', 'h2', 'h3', 'p a', 'p code', 'pre code']) expect(w.find(selector).exists(), selector).toBe(true)
   expect(w.findAll('button').map((b) => b.text())).toEqual(['Button', 'Secondary'])
-  expect(w.findAll('[data-colour]').map((s) => s.attributes('data-colour'))).toEqual([
+  expect(w.findAll('[data-color]').map((s) => s.attributes('data-color'))).toEqual([
     'primary', 'secondary', 'text', 'background', 'border', 'success', 'warning', 'error', 'accent',
   ])
-  expect((w.get('[data-colour="accent"]').element as HTMLElement).getAttribute('style')).toContain('var(--aq-on-accent)')
+  expect((w.get('[data-color="accent"]').element as HTMLElement).getAttribute('style')).toContain('var(--aq-on-accent)')
   w.unmount()
 })
 

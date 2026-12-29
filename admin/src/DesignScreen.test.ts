@@ -56,10 +56,10 @@ describe('DesignScreen', () => {
       expect(field(w, definition.label).get('label').attributes('for')).toBe(control.attributes('id'))
     }
     expect(w.findAll('h2').map((h) => h.text()).slice(0, 6)).toEqual([
-      'Colours', 'Spacing', 'Corner radius', 'Typography', 'Layout', 'Shadows',
+      'Colors', 'Spacing', 'Corner radius', 'Typography', 'Layout', 'Shadows',
     ])
     expect(api).toHaveBeenCalledExactlyOnceWith('GET', '/design')
-    expect(w.text()).toContain('Shades and text-on-colour are estimates until you save. A font file placed here is not loaded until then, so the preview may show another font.')
+    expect(w.text()).toContain('Shades and text-on-color are estimates until you save. A font file placed here is not loaded until then, so the preview may show another font.')
     expect(w.text()).not.toContain('Unsaved changes')
     expect(button(w, 'Save').attributes('disabled')).toBeDefined()
   })
@@ -139,7 +139,7 @@ describe('DesignScreen', () => {
   })
 
   it('fieldErrorsFromA422AreShownAtTheirFields', async () => {
-    const w = await open(design(), refusal(422, { space: 'must be a length', 'font-text': 'is not on offer', colour: 'is not a value' }))
+    const w = await open(design(), refusal(422, { space: 'must be a length', 'font-text': 'is not on offer', color: 'is not a value' }))
     await box(w, 'Space').setValue('8')
 
     await save(w)
@@ -148,7 +148,7 @@ describe('DesignScreen', () => {
     expect(field(w, 'Text font').get('[data-test="error"]').text()).toBe('is not on offer')
     expect(field(w, 'Radius').find('[data-test="error"]').exists()).toBe(false)
     expect(w.text()).toContain('Not saved')
-    expect(w.text()).toContain('colour: is not a value')
+    expect(w.text()).toContain('color: is not a value')
     expect(valueOf(w, 'Space')).toBe('8')
     expect(w.text()).toContain('Unsaved changes')
   })
@@ -201,7 +201,7 @@ describe('DesignScreen', () => {
     const alerts = () => w.findAll('[role="alert"]').map((alert) => alert.text())
     expect(alerts()).toEqual([message])
     expect(valueOf(w, 'Space')).toBe('10px')
-    expect(w.findAll('[data-test="colour"]')).toHaveLength(0)
+    expect(w.findAll('[data-test="color"]')).toHaveLength(0)
     expect(w.text()).toContain('Unsaved changes')
 
     // Saving again is refused again: the screen still says what it had read.
@@ -219,7 +219,7 @@ describe('DesignScreen', () => {
     await flushPromises()
     expect(alerts()).toEqual([])
     expect(valueOf(w, 'Space')).toBe('99px')
-    expect(w.findAll('[data-test="colour"]')).toHaveLength(1)
+    expect(w.findAll('[data-test="color"]')).toHaveLength(1)
 
     await box(w, 'Space').setValue('10px')
     await save(w)
@@ -317,43 +317,43 @@ describe('DesignScreen', () => {
     expect(w.text()).not.toContain('Unsaved changes')
   })
 
-  it('addsAndRemovesASitesColour', async () => {
+  it('addsAndRemovesASitesColor', async () => {
     const w = await open(design({ colors: [{ name: 'accent', value: '#e07a1f' }] }))
 
-    await button(w, 'Add a colour').trigger('click')
-    const row = () => w.findAll('[data-test="colour"]')[1]
+    await button(w, 'Add a color').trigger('click')
+    const row = () => w.findAll('[data-test="color"]')[1]
     await box(row(), 'Name').setValue('brand')
     await box(row(), 'Value').setValue('navy')
     expect(property(w, '--aq-color-brand')).toBe('navy')
     expect(w.text()).toContain('Unsaved changes')
 
-    await w.get('[data-test="colour"] button[aria-label="Remove the colour accent"]').trigger('click')
-    expect(w.findAll('[data-test="colour"]')).toHaveLength(1)
+    await w.get('[data-test="color"] button[aria-label="Remove the color accent"]').trigger('click')
+    expect(w.findAll('[data-test="color"]')).toHaveLength(1)
     expect(valueOf(w, 'Name')).toBe('brand')
     expect(property(w, '--aq-color-accent')).toBe('')
 
-    await button(w, 'Add a colour').trigger('click')
+    await button(w, 'Add a color').trigger('click')
     await box(row(), 'Name').setValue('second')
     await box(row(), 'Value').setValue('#222222')
     await save(w)
     expect(sent().colors).toEqual([{ name: 'brand', value: 'navy' }, { name: 'second', value: '#222222' }])
   })
 
-  it('aColourErrorFromA422IsShownAtItsRow', async () => {
+  it('aColorErrorFromA422IsShownAtItsRow', async () => {
     const colors = [{ name: 'one', value: '#111111' }, { name: 'primary', value: 'nope(' }]
-    const w = await open(design({ colors }), refusal(422, { 'colors[1].name': 'is built in', 'colors[1].value': 'must be a colour' }))
+    const w = await open(design({ colors }), refusal(422, { 'colors[1].name': 'is built in', 'colors[1].value': 'must be a color' }))
     await box(w, 'Space').setValue('10px')
 
     await save(w)
 
-    const [first, second] = w.findAll('[data-test="colour"]')
+    const [first, second] = w.findAll('[data-test="color"]')
     expect(field(second, 'Name').get('[data-test="error"]').text()).toBe('is built in')
-    expect(field(second, 'Value').get('[data-test="error"]').text()).toBe('must be a colour')
+    expect(field(second, 'Value').get('[data-test="error"]').text()).toBe('must be a color')
     expect(first.find('[data-test="error"]').exists()).toBe(false)
 
     // The rows move up, so a message by position would now be at the wrong one.
-    await first.get('button[aria-label="Remove the colour one"]').trigger('click')
-    expect(w.find('[data-test="colour"] [data-test="error"]').exists()).toBe(false)
+    await first.get('button[aria-label="Remove the color one"]').trigger('click')
+    expect(w.find('[data-test="color"] [data-test="error"]').exists()).toBe(false)
   })
 
   it('anUnplacedFontFileCanBePlaced', async () => {
@@ -442,7 +442,7 @@ describe('DesignScreen', () => {
         'colors[0].name': 'first name is wrong', 'colors[0].value': 'first value is wrong',
         'colors[1].value': 'second value is wrong',
         'faces[Odd/Odd.woff2]': 'odd is wrong', 'faces[Inter/Inter-Bold.woff2]': 'bold is wrong',
-        colour: 'belongs to no field',
+        color: 'belongs to no field',
       }),
     )
     const odd = () => w.get('[data-file="Odd/Odd.woff2"]')
@@ -457,7 +457,7 @@ describe('DesignScreen', () => {
     await box(w, 'Space').setValue('10px')
     expect(messages()).toEqual(without('space is wrong'))
 
-    const first = () => w.findAll('[data-test="colour"]')[0]
+    const first = () => w.findAll('[data-test="color"]')[0]
     await box(first(), 'Value').setValue('#333333')
     expect(messages()).toEqual(without('space is wrong', 'first value is wrong'))
     await box(first(), 'Name').setValue('uno')
@@ -468,7 +468,7 @@ describe('DesignScreen', () => {
     await box(w.get('[data-file="Inter/Inter-Bold.woff2"]'), 'Weight').setValue('800')
     expect(messages()).toEqual(['radius is wrong', 'second value is wrong'])
 
-    expect(w.text()).toContain('colour: belongs to no field')
+    expect(w.text()).toContain('color: belongs to no field')
     expect(w.text()).toContain('Not saved')
   })
 

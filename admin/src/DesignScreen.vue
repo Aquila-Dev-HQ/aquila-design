@@ -7,7 +7,7 @@ import { failureOf, loadDesign, saveDesign, type Change, type Design, type Place
 import FontFiles from './FontFiles.vue'
 import PreviewPanel from './PreviewPanel.vue'
 import { previewProperties } from './preview'
-import SiteColours from './SiteColours.vue'
+import SiteColors from './SiteColors.vue'
 import ValueField from './ValueField.vue'
 
 interface Form {
@@ -23,7 +23,7 @@ type Outcome = { kind: 'saved' } | { kind: 'uncompiled'; output: string } | { ki
   | { kind: 'conflict'; message: string } | { kind: 'unreadable' }
 
 const TITLES: Record<string, string> = {
-  colors: 'Colours', spacing: 'Spacing', radius: 'Corner radius', typography: 'Typography', layout: 'Layout', shadows: 'Shadows',
+  colors: 'Colors', spacing: 'Spacing', radius: 'Corner radius', typography: 'Typography', layout: 'Layout', shadows: 'Shadows',
 }
 
 const design = ref<Design | null>(null)
@@ -40,7 +40,7 @@ let rows = 0
 
 const copy = (from: Form): Form => ({
   values: { ...from.values },
-  colors: from.colors.map((colour) => ({ ...colour })),
+  colors: from.colors.map((color) => ({ ...color })),
   faces: Object.fromEntries(Object.entries(from.faces).map(([file, face]) => [file, { ...face }])),
 })
 
@@ -94,7 +94,7 @@ function setValue(name: string, value: string) {
   if (form.value.values[name] !== value) delete errors.value[name]
   form.value.values[name] = value
 }
-function changeColour(index: number, changed: { name?: string; value?: string }) {
+function changeColor(index: number, changed: { name?: string; value?: string }) {
   for (const part of Object.keys(changed)) delete errors.value[`colors[${index}].${part}`]
   Object.assign(form.value.colors[index], changed)
 }
@@ -211,15 +211,15 @@ const previewValues = computed(() => {
 const derived = computed(() => previewProperties(previewValues.value))
 
 // A message about a colour is by position, so none stays when the rows change.
-function dropColourErrors() {
+function dropColorErrors() {
   errors.value = Object.fromEntries(Object.entries(errors.value).filter(([key]) => !key.startsWith('colors[')))
 }
-function addColour() {
-  dropColourErrors()
+function addColor() {
+  dropColorErrors()
   form.value.colors.push({ id: ++rows, name: '', value: '' })
 }
-function removeColour(index: number) {
-  dropColourErrors()
+function removeColor(index: number) {
+  dropColorErrors()
   form.value.colors.splice(index, 1)
 }
 
@@ -270,13 +270,13 @@ const otherErrors = computed(() => {
             :placeholder="definition.optional ? (derived[`--aq-${definition.name}`] ?? '') : undefined"
             :fonts="choices"
           />
-          <SiteColours
+          <SiteColors
             v-if="group.name === 'colors'"
-            :colours="form.colors"
+            :colors="form.colors"
             :errors="errors"
-            @change="changeColour"
-            @add="addColour"
-            @remove="removeColour"
+            @change="changeColor"
+            @add="addColor"
+            @remove="removeColor"
           />
           <FontFiles
             v-if="group.name === 'typography'"
@@ -291,7 +291,7 @@ const otherErrors = computed(() => {
 
       <div class="side">
         <PreviewPanel :values="previewValues" :fonts="design.fonts" />
-        <p class="estimate">Shades and text-on-colour are estimates until you save. A font file placed here is not loaded until then, so the preview may show another font.</p>
+        <p class="estimate">Shades and text-on-color are estimates until you save. A font file placed here is not loaded until then, so the preview may show another font.</p>
 
         <p v-if="design.fontsChanged" class="stale">
           The fonts folder and the values file do not hold the same fonts. Save to use the fonts as they are in the folder.

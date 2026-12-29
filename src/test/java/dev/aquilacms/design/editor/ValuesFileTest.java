@@ -160,21 +160,21 @@ class ValuesFileTest {
     }
 
     @Test
-    void writesAndReadsASitesColours() throws IOException {
-        List<NamedColour> colours = List.of(new NamedColour("accent", "#e07a1f"),
-                new NamedColour("navy", "rgb(0, 0, 128)"));
+    void writesAndReadsASitesColors() throws IOException {
+        List<NamedColor> colors = List.of(new NamedColor("accent", "#e07a1f"),
+                new NamedColor("navy", "rgb(0, 0, 128)"));
 
-        file().write(DesignValues.defaults(), colours, List.of());
+        file().write(DesignValues.defaults(), colors, List.of());
 
         assertThat(Files.readString(folder.resolve("_values.scss")))
                 .contains("\n  $colors: ('accent': #e07a1f, 'navy': rgb(0, 0, 128)),\n");
-        assertThat(colours(file().read())).containsExactlyElementsOf(colours);
+        assertThat(colors(file().read())).containsExactlyElementsOf(colors);
 
         // Neither a name nor a value that is not of its form reaches the file.
         String before = Files.readString(folder.resolve("_values.scss"));
-        for (NamedColour refused : new NamedColour[] {new NamedColour("a': red, 'b", "red"),
-                new NamedColour("primary", "red"), new NamedColour("accent", "red)); @debug (1"),
-                new NamedColour("accent", null)}) {
+        for (NamedColor refused : new NamedColor[] {new NamedColor("a': red, 'b", "red"),
+                new NamedColor("primary", "red"), new NamedColor("accent", "red)); @debug (1"),
+                new NamedColor("accent", null)}) {
             assertThatIllegalArgumentException().as(refused.toString())
                     .isThrownBy(() -> file().write(DesignValues.defaults(), List.of(refused), List.of()));
         }
@@ -183,20 +183,20 @@ class ValuesFileTest {
     }
 
     @Test
-    void readsColoursWithUnquotedKeysAndAnySpacing() throws IOException {
-        assertThat(colours(read("""
+    void readsColorsWithUnquotedKeysAndAnySpacing() throws IOException {
+        assertThat(colors(read("""
                 @forward 'aquila/design/tokens' with ($colors:(accent:#E07A1F,
                     "brand-navy"  :
                       rgb( 0 0 128 / 50% )  , // the logo's
                   ));
-                """))).containsExactly(new NamedColour("accent", "#E07A1F"),
-                new NamedColour("brand-navy", "rgb( 0 0 128 / 50% )"));
-        assertThat(colours(read("@forward 'aquila/design/tokens' with ($colors: ( ));\n"))).isEmpty();
-        assertThat(colours(read("@forward 'aquila/design/tokens';\n"))).isEmpty();
+                """))).containsExactly(new NamedColor("accent", "#E07A1F"),
+                new NamedColor("brand-navy", "rgb( 0 0 128 / 50% )"));
+        assertThat(colors(read("@forward 'aquila/design/tokens' with ($colors: ( ));\n"))).isEmpty();
+        assertThat(colors(read("@forward 'aquila/design/tokens';\n"))).isEmpty();
     }
 
     @Test
-    void aColoursMapItCannotReadIsReported() throws IOException {
+    void aColorsMapItCannotReadIsReported() throws IOException {
         for (String map : new String[] {"map.merge((), ())", "('a': darken(#000, 5%))", "('a' red)", "(null: red)",
                 "('a': '#fff')", "('a': red,, 'b': red)", "('primary': red)", "('a': red, a: blue)",
                 "('A': red)", "('a': red) !default", "#{1}"}) {
@@ -234,7 +234,7 @@ class ValuesFileTest {
 
     @Test
     void everyLineEndsInAComma() throws IOException {
-        file().write(DesignValues.defaults(), List.of(new NamedColour("accent", "red")), List.of());
+        file().write(DesignValues.defaults(), List.of(new NamedColor("accent", "red")), List.of());
 
         List<String> lines = Files.readAllLines(folder.resolve("_values.scss"));
 
@@ -258,8 +258,8 @@ class ValuesFileTest {
         values.put("font-text", "Inter");
         values.put("font-heading", "Source Serif 4");
 
-        file().write(values, List.of(new NamedColour("accent", "oklab(0.68 0.11 0.12)"),
-                new NamedColour("brand-navy", "oklch(25% 0.08 260deg)")), List.of(
+        file().write(values, List.of(new NamedColor("accent", "oklab(0.68 0.11 0.12)"),
+                new NamedColor("brand-navy", "oklch(25% 0.08 260deg)")), List.of(
                         family("Inter", new FontFace("400", "normal", "Inter/Inter-Regular.woff2"),
                                 new FontFace("100 900", "italic", "Inter/InterVariable-Italic.woff2")),
                         family("Source Serif 4",
@@ -283,7 +283,7 @@ class ValuesFileTest {
                 + "  $space: 4px,\r\n  $colors: ('accent': red),\r\n);\r\n");
 
         assertThat(values(reading)).containsEntry("space", "4px");
-        assertThat(colours(reading)).containsExactly(new NamedColour("accent", "red"));
+        assertThat(colors(reading)).containsExactly(new NamedColor("accent", "red"));
     }
 
     @Test
@@ -426,9 +426,9 @@ class ValuesFileTest {
         return ((ValuesFile.Values) reading).values();
     }
 
-    private static List<NamedColour> colours(ValuesFile.Reading reading) {
+    private static List<NamedColor> colors(ValuesFile.Reading reading) {
         assertThat(reading).isInstanceOf(ValuesFile.Values.class);
-        return ((ValuesFile.Values) reading).colours();
+        return ((ValuesFile.Values) reading).colors();
     }
 
     private static FontFamily family(String name, FontFace... faces) {

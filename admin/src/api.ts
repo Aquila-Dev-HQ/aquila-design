@@ -34,7 +34,7 @@ export interface Font {
   clashed: string[]
 }
 
-export interface NamedColour {
+export interface NamedColor {
   name: string
   value: string
 }
@@ -48,7 +48,7 @@ export interface Design {
   /** Which content of the values file this is. A save sends it back, and is refused when the file has changed since. */
   fingerprint: string
   values: Record<string, string> | null
-  colors: NamedColour[] | null
+  colors: NamedColor[] | null
   definitions: Definition[]
   fonts: Font[]
   /** What is wrong with the folders that are not families, and font files outside a folder. */
@@ -62,7 +62,7 @@ export type Placement = Pick<Face, 'weight' | 'style'>
 export interface Change {
   fingerprint: string
   values: Record<string, string>
-  colors: NamedColour[]
+  colors: NamedColor[]
   faces: Record<string, Placement>
 }
 

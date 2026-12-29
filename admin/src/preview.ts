@@ -10,7 +10,7 @@ const STACKS: Record<string, string> = {
   'system-mono': 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
 }
 
-// What the server takes, and nothing else: DesignValues and ColourForm say the same in Java, and the tests of both read
+// What the server takes, and nothing else: DesignValues and ColorForm say the same in Java, and the tests of both read
 // one file of samples. A longer text is refused unread, since these are matched at every keystroke and the time that some
 // of them take grows with the square of the length.
 const MAX_LENGTH = 500
@@ -18,7 +18,7 @@ const LENGTH = /^(\d+(?:\.\d+)?|\.\d+)(px|rem)$/
 const NUMBER = /^(\d+(?:\.\d+)?|\.\d+)$/
 const FONT = /^[\p{L}\p{N}][\p{L}\p{N} _.-]*$/u
 const SHADOW_LENGTH = /^(?:0|[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem|em))$/
-const COLOUR_NAME = /^[a-z][a-z0-9-]{0,39}$/
+const COLOR_NAME = /^[a-z][a-z0-9-]{0,39}$/
 
 /** The named colours of CSS. */
 const NAMES = new Set(
@@ -62,9 +62,9 @@ const FUNCTIONS = [
 const match = (pattern: RegExp, value: string) => (value.length <= MAX_LENGTH ? pattern.exec(value) : null)
 
 /** Whether a colour that a site adds can have this name. */
-export const isColourName = (name: string) => COLOUR_NAME.test(name) && !/-(?:light|dark)$/.test(name)
+export const isColorName = (name: string) => COLOR_NAME.test(name) && !/-(?:light|dark)$/.test(name)
 
-function isColour(value: string): boolean {
+function isColor(value: string): boolean {
   return NAMES.has(value) || [HEX, ...FUNCTIONS].some((form) => match(form, value))
 }
 
@@ -78,7 +78,7 @@ function isShadow(value: string): boolean {
     layers.every((layer) => {
       const kinds = layer
         .split(/ +(?![^()]*\))/)
-        .map((part) => (part === 'inset' ? 'i' : SHADOW_LENGTH.test(part) ? 'l' : isColour(part) ? 'c' : 'x'))
+        .map((part) => (part === 'inset' ? 'i' : SHADOW_LENGTH.test(part) ? 'l' : isColor(part) ? 'c' : 'x'))
         .join('')
       return /^[ic]*l{2,4}[ic]*$/.test(kinds) && !/i.*i|c.*c/.test(kinds)
     })
@@ -87,9 +87,9 @@ function isShadow(value: string): boolean {
 
 // White or near-black, whichever is easier to read on the colour. In the xyz space y is the relative luminance, and
 // above 0.19163 the near-black (luminance 0.0056) has the higher contrast ratio.
-function textOn(colour: string): string {
+function textOn(color: string): string {
   const luminance = 'calc(0.0056 + 0.9944 * clamp(0, (0.19163 - y) * 100000, 1))'
-  return `color(from ${colour} xyz calc(0.95046 * ${luminance}) ${luminance} calc(1.08906 * ${luminance}) / 1)`
+  return `color(from ${color} xyz calc(0.95046 * ${luminance}) ${luminance} calc(1.08906 * ${luminance}) / 1)`
 }
 
 /**
@@ -112,7 +112,7 @@ export function previewProperties(values: Record<string, string>): Record<string
 
   for (const [key, value] of Object.entries(values)) {
     const name = key.startsWith('color-') ? key.slice('color-'.length) : ''
-    if (!isColourName(name) || !isColour(value)) continue
+    if (!isColorName(name) || !isColor(value)) continue
     properties[`--aq-color-${name}`] = value
     properties[`--aq-color-${name}-light`] = `color-mix(in srgb, ${value}, white 40%)`
     properties[`--aq-color-${name}-dark`] = `color-mix(in srgb, ${value}, black 30%)`

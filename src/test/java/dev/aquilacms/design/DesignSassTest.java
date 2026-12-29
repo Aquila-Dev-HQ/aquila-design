@@ -61,7 +61,7 @@ class DesignSassTest {
     }
 
     @Test
-    void theColourFunctionsTakeAColor() {
+    void theColorFunctionsTakeAColor() {
         assertThat(css("uses")).contains("color: #111111", "border-color: #666666", "outline-color: rgb(70%");
     }
 

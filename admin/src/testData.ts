@@ -5,16 +5,16 @@ const definition = (name: string, group: string, label: string, kind: Kind, defa
   ({ name, group, label, kind, defaultValue, optional: defaultValue === '' })
 
 export function definitions(): Definition[] {
-  const colour = (name: string, label: string, value: string) => definition(`color-${name}`, 'colors', label, 'color', value)
+  const color = (name: string, label: string, value: string) => definition(`color-${name}`, 'colors', label, 'color', value)
   return [
-    colour('primary', 'Primary', '#2f5d8a'),
-    colour('secondary', 'Secondary', '#6b4f9e'),
-    colour('text', 'Text', '#1c1f23'),
-    colour('background', 'Background', '#ffffff'),
-    colour('border', 'Border', '#d5d9de'),
-    colour('success', 'Success', '#2e7d32'),
-    colour('warning', 'Warning', '#b26a00'),
-    colour('error', 'Error', '#b3261e'),
+    color('primary', 'Primary', '#2f5d8a'),
+    color('secondary', 'Secondary', '#6b4f9e'),
+    color('text', 'Text', '#1c1f23'),
+    color('background', 'Background', '#ffffff'),
+    color('border', 'Border', '#d5d9de'),
+    color('success', 'Success', '#2e7d32'),
+    color('warning', 'Warning', '#b26a00'),
+    color('error', 'Error', '#b3261e'),
     definition('space', 'spacing', 'Space', 'length', '8px'),
     definition('radius', 'radius', 'Radius', 'length', '4px'),
     definition('radius-small', 'radius', 'Small radius', 'length', ''),

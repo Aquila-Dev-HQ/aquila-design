@@ -5,7 +5,7 @@
 import ValueField from './ValueField.vue'
 
 defineProps<{
-  colours: { id: number; name: string; value: string }[]
+  colors: { id: number; name: string; value: string }[]
   /** By `colors[<index>].name` and `colors[<index>].value`. */
   errors: Record<string, string>
 }>()
@@ -17,38 +17,38 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="colours">
-    <div v-for="(colour, index) in colours" :key="colour.id" class="colour" data-test="colour" role="group" :aria-label="`Colour ${colour.name || index + 1}`">
+  <div class="colors">
+    <div v-for="(color, index) in colors" :key="color.id" class="color" data-test="color" role="group" :aria-label="`Color ${color.name || index + 1}`">
       <UFormField label="Name" :error="errors[`colors[${index}].name`]">
-        <UInput :model-value="colour.name" spellcheck="false" @update:model-value="emit('change', index, { name: String($event ?? '') })" />
+        <UInput :model-value="color.name" spellcheck="false" @update:model-value="emit('change', index, { name: String($event ?? '') })" />
       </UFormField>
       <ValueField
         :definition="{ name: `colors[${index}].value`, label: 'Value', kind: 'color' }"
-        :picks="`the colour ${colour.name || index + 1}`"
-        :model-value="colour.value"
+        :picks="`the color ${color.name || index + 1}`"
+        :model-value="color.value"
         :error="errors[`colors[${index}].value`]"
         @update:model-value="emit('change', index, { value: $event })"
       />
       <UButton
         label="Remove"
-        :aria-label="`Remove the colour ${colour.name || index + 1}`"
+        :aria-label="`Remove the color ${color.name || index + 1}`"
         color="neutral"
         variant="ghost"
         class="remove"
         @click="emit('remove', index)"
       />
     </div>
-    <UButton label="Add a colour" icon="i-lucide-plus" color="neutral" variant="outline" class="add" @click="emit('add')" />
+    <UButton label="Add a color" icon="i-lucide-plus" color="neutral" variant="outline" class="add" @click="emit('add')" />
   </div>
 </template>
 
 <style scoped>
-.colours {
+.colors {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
 }
-.colour {
+.color {
   display: grid;
   grid-template-columns: minmax(7rem, 1fr) minmax(12rem, 2fr) auto;
   gap: 0.5rem;

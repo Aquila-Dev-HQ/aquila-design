@@ -3,7 +3,7 @@
 // this panel only, so the admin app keeps its own look.
 import { computed, onBeforeUnmount, watchEffect } from 'vue'
 import type { Font } from './api'
-import { fontFaceRules, isColourName, previewProperties } from './preview'
+import { fontFaceRules, isColorName, previewProperties } from './preview'
 
 const props = defineProps<{
   /** The values by name; a colour of the site's own is `color-<name>`. */
@@ -12,11 +12,11 @@ const props = defineProps<{
 }>()
 
 const properties = computed(() => previewProperties(props.values))
-const colours = computed(() =>
+const colors = computed(() =>
   Object.keys(props.values)
     .filter((key) => key.startsWith('color-'))
     .map((key) => key.slice('color-'.length))
-    .filter(isColourName),
+    .filter(isColorName),
 )
 
 // The fonts of the folder, for as long as the panel is shown. A rule for a font that no sample uses loads nothing.
@@ -41,9 +41,9 @@ onBeforeUnmount(() => faces.remove())
     <div class="card">A card: its border, radius and shadow.</div>
     <ul class="swatches">
       <li
-        v-for="name in colours"
+        v-for="name in colors"
         :key="name"
-        :data-colour="name"
+        :data-color="name"
         :style="{ backgroundColor: `var(--aq-color-${name})`, color: `var(--aq-on-${name})` }"
       >
         <span>{{ name }}</span>

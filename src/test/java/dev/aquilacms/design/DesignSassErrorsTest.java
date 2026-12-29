@@ -25,15 +25,15 @@ class DesignSassErrorsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"primary-light", "accent-dark"})
-    void aSitesColourNamedLikeAShade(String name) throws Exception {
-        assertThat(error(TOKENS + " with ($colors: ('" + name + "': red));")).isEqualTo("The colour '" + name
-                + "' must not end in -light or -dark, which name a colour's shades. Choose another name.");
+    void aSitesColorNamedLikeAShade(String name) throws Exception {
+        assertThat(error(TOKENS + " with ($colors: ('" + name + "': red));")).isEqualTo("The color '" + name
+                + "' must not end in -light or -dark, which name a color's shades. Choose another name.");
     }
 
     @Test
-    void aSitesColourNamedAsABuiltIn() throws Exception {
+    void aSitesColorNamedAsABuiltIn() throws Exception {
         assertThat(error(TOKENS + " with ($colors: ('primary': red));"))
-                .isEqualTo("The colour 'primary' is built in. Set $color-primary, or choose another name.");
+                .isEqualTo("The color 'primary' is built in. Set $color-primary, or choose another name.");
     }
 
     @Test

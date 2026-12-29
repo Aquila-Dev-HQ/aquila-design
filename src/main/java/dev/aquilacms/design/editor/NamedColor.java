@@ -6,5 +6,5 @@ package dev.aquilacms.design.editor;
  * @param name  what it is called in {@code $colors}
  * @param value the colour, as written in Sass
  */
-public record NamedColour(String name, String value) {
+public record NamedColor(String name, String value) {
 }

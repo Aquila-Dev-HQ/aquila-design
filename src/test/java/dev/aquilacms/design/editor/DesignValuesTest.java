@@ -46,13 +46,13 @@ class DesignValuesTest {
     }
 
     @Test
-    void acceptsAColourName() {
-        assertThat(ColourForm.NAMES).hasSize(148);
-        ColourForm.NAMES.forEach(name -> assertThat(problemsWith("color-primary", name)).as(name).isEmpty());
+    void acceptsAColorName() {
+        assertThat(ColorForm.NAMES).hasSize(148);
+        ColorForm.NAMES.forEach(name -> assertThat(problemsWith("color-primary", name)).as(name).isEmpty());
     }
 
     @Test
-    void refusesAnUnknownColourName() {
+    void refusesAnUnknownColorName() {
         for (String value : new String[] {"reddish", "Red", "transparent", "currentcolor", "#12", "#12345",
                 "#1234567", "#fff); @import 'x'; (", "#fff\n", " red", ""}) {
             assertThat(problemsWith("color-primary", value)).as(value).containsOnlyKeys("color-primary");
@@ -61,7 +61,7 @@ class DesignValuesTest {
     }
 
     @Test
-    void acceptsEveryColourForm() {
+    void acceptsEveryColorForm() {
         for (String value : new String[] {"#abcd", "#2f5d8acc", "rgb(47 93 138)", "rgb(47, 93, 138)",
                 "rgba(47, 93, 138, 0.5)", "hsl(210 50% 36% / 0.5)", "hwb(210 18% 46%)", "lab(38% -3 -30)",
                 "lch(38% 30 264)", "oklab(0.46 -0.03 -0.09)", "oklch(46% 0.09 250deg)"}) {
@@ -70,7 +70,7 @@ class DesignValuesTest {
     }
 
     @Test
-    void refusesAColourThatIsAnExpression() {
+    void refusesAColorThatIsAnExpression() {
         for (String value : new String[] {"color-mix(in srgb, red, blue)", "var(--x)", "rgb(0 0 0 / calc(1))",
                 "rgb(from red r g b)", "rgb(0 0 0); x", "rgb(0 0 0)) ; @import 'x'; (", "hsl(0 0% 0%",
                 "rgb(0 0 none)", "rgb(0 0)", "rgb(0 0 0 0)", "rgb(0, 0 0)", "lab(1, 2, 3)", "rgb(0 0 0)\n",
@@ -80,7 +80,7 @@ class DesignValuesTest {
     }
 
     @Test
-    void refusesAColourThatSassWouldNotCompile() {
+    void refusesAColorThatSassWouldNotCompile() {
         for (String value : new String[] {"rgb(10 +20 30)", "lab(50% +10 20)", "hsl(210, 50, 36)",
                 "rgb(47deg 93 138)", "hsl(50% 50% 50%)", "oklch(50% 0.1 50%)", "oklab(0.5 10deg 0)",
                 "rgb(10 20 30 / 1turn)", "hsl(210 50 36%)", "hwb(210 18% 46)", "hwb(210, 18%, 46%)",
@@ -124,20 +124,20 @@ class DesignValuesTest {
     }
 
     @Test
-    void validatesASitesColours() {
-        assertThat(DesignValues.validateColours(List.of(new NamedColour("accent", "#e07a1f"),
-                new NamedColour("brand-2", "oklch(25% 0.08 260)")))).isEmpty();
-        assertThat(DesignValues.validateColours(List.of(
-                new NamedColour("primary", "#000"),
-                new NamedColour("accent-light", "#000"),
-                new NamedColour("accent-dark", "#000"),
-                new NamedColour("tan", "tan"),
-                new NamedColour("tan", "#000"),
-                new NamedColour("Accent", "#000"),
-                new NamedColour("a'b", "#000"),
-                new NamedColour("a".repeat(41), "#000"),
-                new NamedColour("good", "darken(#000, 5%)"),
-                new NamedColour(null, null))))
+    void validatesASitesColors() {
+        assertThat(DesignValues.validateColors(List.of(new NamedColor("accent", "#e07a1f"),
+                new NamedColor("brand-2", "oklch(25% 0.08 260)")))).isEmpty();
+        assertThat(DesignValues.validateColors(List.of(
+                new NamedColor("primary", "#000"),
+                new NamedColor("accent-light", "#000"),
+                new NamedColor("accent-dark", "#000"),
+                new NamedColor("tan", "tan"),
+                new NamedColor("tan", "#000"),
+                new NamedColor("Accent", "#000"),
+                new NamedColor("a'b", "#000"),
+                new NamedColor("a".repeat(41), "#000"),
+                new NamedColor("good", "darken(#000, 5%)"),
+                new NamedColor(null, null))))
                 .containsOnlyKeys("colors[0].name", "colors[1].name", "colors[2].name", "colors[4].name",
                         "colors[5].name", "colors[6].name", "colors[7].name", "colors[8].value", "colors[9].name",
                         "colors[9].value");
@@ -189,8 +189,8 @@ class DesignValuesTest {
         try (InputStream in = getClass().getResourceAsStream("/value-samples.json")) {
             samples = JsonMapper.builder().build().readTree(in);
         }
-        assertThat(texts(samples.get("names"))).containsExactlyInAnyOrderElementsOf(ColourForm.NAMES);
-        for (Map.Entry<String, String> group : Map.of("colours", "color-primary", "shadows", "shadow").entrySet()) {
+        assertThat(texts(samples.get("names"))).containsExactlyInAnyOrderElementsOf(ColorForm.NAMES);
+        for (Map.Entry<String, String> group : Map.of("colors", "color-primary", "shadows", "shadow").entrySet()) {
             JsonNode both = samples.get(group.getKey());
             for (String value : texts(both.get("accepted"))) {
                 assertThat(problemsWith(group.getValue(), value)).as(value).isEmpty();
@@ -218,8 +218,8 @@ class DesignValuesTest {
         fonts.put("font-text", "a".repeat(501));
         assertThat(DesignValues.validate(fonts, Set.of("a".repeat(501), "system-sans", "system-mono")))
                 .containsExactly(Map.entry("font-text", message));
-        assertThat(DesignValues.validateColours(List.of(
-                new NamedColour("a".repeat(501), "rgb(1 2 3" + " ".repeat(500) + ")"))))
+        assertThat(DesignValues.validateColors(List.of(
+                new NamedColor("a".repeat(501), "rgb(1 2 3" + " ".repeat(500) + ")"))))
                 .containsExactly(Map.entry("colors[0].name", message), Map.entry("colors[0].value", message));
 
         assertThat(problemsWith("space", "0".repeat(497) + "8px")).isEmpty();
