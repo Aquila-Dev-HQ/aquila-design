@@ -59,7 +59,7 @@ public final class DesignValues {
     private static final Pattern LENGTH = Pattern.compile("([0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(px|rem)");
     private static final Pattern NUMBER = Pattern.compile("[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+");
     // A font is written inside single quotes: no quote, backslash, line break or # (which starts interpolation).
-    private static final Pattern FONT = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} _.-]*");
+    static final Pattern FONT = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} _.-]*");
 
     private static final Pattern COLOUR_NAME = Pattern.compile("[a-z][a-z0-9-]{0,39}");
     // A shadow is written inside single quotes; its layers hold only what SHADOW_LENGTH, "inset" and ColourForm accept.

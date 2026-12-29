@@ -62,7 +62,13 @@ class DesignSassTest {
 
     @Test
     void theWrittenFileCompiles() {
-        assertThat(css("written")).contains("--aq-color-brand-navy: oklch(");
+        String css = css("written");
+        assertThat(css).contains("--aq-color-brand-navy: oklch(", "--aq-font-text: \"Inter\", system-ui",
+                // A family of two faces, then one of a single face.
+                "src: url(\"../fonts/Inter/Inter-Regular.woff2\") format(\"woff2\");",
+                "font-weight: 100 900;", "src: url(\"../fonts/Inter/InterVariable-Italic.woff2\")",
+                "font-family: \"Source Serif 4\";", "src: url(\"../fonts/Source Serif 4/SourceSerif4[1]-Bold.woff2\")");
+        assertThat(css.split("@font-face", -1)).hasSize(4);
     }
 
     private static String css(String name) {

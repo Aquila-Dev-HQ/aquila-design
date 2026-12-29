@@ -6,3 +6,6 @@
 mvnw  eol=lf
 *.bat eol=crlf
 *.cmd eol=crlf
+
+# A test compares a Sass fixture byte for byte with what the code writes, which ends its lines with LF.
+*.scss text eol=lf

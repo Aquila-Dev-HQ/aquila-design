@@ -11,8 +11,8 @@
   $space: 8px,
   $radius: 4px,
   $radius-small: 3px,
-  $font-text: 'system-sans',
-  $font-heading: 'system-sans',
+  $font-text: 'Inter',
+  $font-heading: 'Source Serif 4',
   $font-code: 'system-mono',
   $font-size: 16px,
   $heading-scale: 1.25,
@@ -23,5 +23,5 @@
   $breakpoint-xlarge: 80rem,
   $shadow: '0 1px 3px rgb(0 0 0 / 0.12), inset 0 0 0 1px #0000001a',
   $colors: ('accent': oklab(0.68 0.11 0.12), 'brand-navy': oklch(25% 0.08 260deg)),
-  $font-families: (),
+  $font-families: ('Inter': ((weight: 400, style: normal, file: 'Inter/Inter-Regular.woff2'), (weight: 100 900, style: italic, file: 'Inter/InterVariable-Italic.woff2')), 'Source Serif 4': ((weight: 700, style: normal, file: 'Source Serif 4/SourceSerif4[1]-Bold.woff2'),)),
 );

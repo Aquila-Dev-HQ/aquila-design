@@ -35,8 +35,10 @@ public final class ValuesFile {
      * @param values  all the values, by name, in definition order: those in the file and the defaults of those that are
      *                not; an optional value that is not set is empty
      * @param colours the site's own colours, in the order of the file
+     * @param faces   the faces of the font families the file declares, in the order of the file
      */
-    public record Values(Map<String, String> values, List<NamedColour> colours) implements Reading {
+    public record Values(Map<String, String> values, List<NamedColour> colours, List<FontFace> faces)
+            implements Reading {
     }
 
     /** A file that cannot be read as values: its text, and what is wrong with it. */
@@ -69,7 +71,7 @@ public final class ValuesFile {
     /** Reads the file; when there is none, every value is its default. */
     public Reading read() {
         if (Files.notExists(file)) {
-            return new Values(Collections.unmodifiableMap(DesignValues.defaults()), List.of());
+            return new Values(Collections.unmodifiableMap(DesignValues.defaults()), List.of(), List.of());
         }
         String content;
         try {
@@ -79,22 +81,24 @@ public final class ValuesFile {
         }
         Map<String, String> values = DesignValues.defaults();
         List<NamedColour> colours = new ArrayList<>();
+        List<FontFace> faces = new ArrayList<>();
         List<String> problems = new ArrayList<>();
-        parse(content, values, colours, problems);
+        parse(content, values, colours, faces, problems);
         return problems.isEmpty()
-                ? new Values(Collections.unmodifiableMap(values), List.copyOf(colours))
+                ? new Values(Collections.unmodifiableMap(values), List.copyOf(colours), List.copyOf(faces))
                 : new Unreadable(content, List.copyOf(problems));
     }
 
     /**
      * Replaces the file with these values, in one step: a reader sees the old file or the new one.
      *
-     * @param values  the values, by name; an optional one that is absent or empty is left out of the file
-     * @param colours the site's own colours
-     * @throws IllegalArgumentException when a name is missing or unknown, or a value or a colour is not written as its
-     *                                  kind is; nothing is written then
+     * @param values   the values, by name; an optional one that is absent or empty is left out of the file
+     * @param colours  the site's own colours
+     * @param families the font families; each with at least one face is declared, the others are left out
+     * @throws IllegalArgumentException when a name is missing or unknown, a value or a colour is not written as its
+     *                                  kind is, or a family or a face cannot be written; nothing is written then
      */
-    public void write(Map<String, String> values, List<NamedColour> colours) {
+    public void write(Map<String, String> values, List<NamedColour> colours, List<FontFamily> families) {
         Map<String, String> problems = DesignValues.formProblems(values);
         problems.putAll(DesignValues.validateColours(colours));
         if (!problems.isEmpty()) {
@@ -112,8 +116,32 @@ public final class ValuesFile {
         appendEntry(content, COLOURS, colours.stream()
                 .map(colour -> "'" + colour.name() + "': " + colour.value())
                 .collect(Collectors.joining(", ", "(", ")")));
-        appendEntry(content, FONT_FAMILIES, "()");
+        appendEntry(content, FONT_FAMILIES, fontFamilies(families));
         replaceFile(content.append(");\n").toString());
+    }
+
+    /** The {@code $font-families} map of the families that have a face. */
+    private static String fontFamilies(List<FontFamily> families) {
+        Set<String> names = new HashSet<>();
+        Set<String> files = new HashSet<>();
+        List<String> entries = new ArrayList<>();
+        for (FontFamily family : families) {
+            if (family.faces().isEmpty()) {
+                continue;
+            }
+            String name = family.name();
+            if (!FontFolder.isFamilyName(name) || !names.add(name)
+                    || !family.faces().stream().allMatch(face -> face.isFaceOf(name) && files.add(face.file()))) {
+                throw new IllegalArgumentException("This font family cannot be written: " + family);
+            }
+            String faces = family.faces().stream()
+                    .map(face -> "(weight: " + face.weight() + ", style: " + face.style() + ", file: '" + face.file()
+                            + "')")
+                    .collect(Collectors.joining(", "));
+            // Without a comma after it, Sass reads a single map in brackets as that map, not as a list of one.
+            entries.add("'" + name + "': (" + faces + (family.faces().size() == 1 ? ",)" : ")"));
+        }
+        return "(" + String.join(", ", entries) + ")";
     }
 
     private static void appendEntry(StringBuilder content, String name, String value) {
@@ -138,12 +166,12 @@ public final class ValuesFile {
         }
     }
 
-    /** Puts the file's values over the defaults, takes its colours, and collects what is wrong with it. */
+    /** Puts the file's values over the defaults, takes its colours and faces, and collects what is wrong with it. */
     private static void parse(String content, Map<String, String> values, List<NamedColour> colours,
-            List<String> problems) {
+            List<FontFace> faces, List<String> problems) {
         // A byte order mark, which some editors put first.
         String text = content.startsWith("\uFEFF") ? content.substring(1) : content;
-        String code = withoutComments(text);
+        String code = SassText.withoutComments(text);
         if (code == null) {
             problems.add("A comment or a quoted text is not closed.");
             return;
@@ -156,8 +184,8 @@ public final class ValuesFile {
         int end = start.end();
         if (start.group(1) != null) {
             List<String> entries = new ArrayList<>();
-            end = split(code, end, entries);
-            readEntries(entries, values, colours, problems);
+            end = SassText.split(code, end, entries);
+            readEntries(entries, values, colours, faces, problems);
             if (end < 0) {
                 problems.add("The brackets after \"with\" are not closed.");
                 return;
@@ -169,87 +197,8 @@ public final class ValuesFile {
         }
     }
 
-    /** The text with each comment replaced by a space, or null when a comment or a quoted text is not closed. */
-    private static String withoutComments(String text) {
-        StringBuilder code = new StringBuilder();
-        int i = 0;
-        while (i < text.length()) {
-            char c = text.charAt(i);
-            if (c == '\'' || c == '"') {
-                int end = endOfQuoted(text, i);
-                if (end < 0) {
-                    return null;
-                }
-                code.append(text, i, end);
-                i = end;
-            } else if (text.startsWith("//", i)) {
-                while (i < text.length() && text.charAt(i) != '\n' && text.charAt(i) != '\r') {
-                    i++;
-                }
-                code.append(' ');
-            } else if (text.startsWith("/*", i)) {
-                int end = text.indexOf("*/", i + 2);
-                if (end < 0) {
-                    return null;
-                }
-                code.append(' ');
-                i = end + 2;
-            } else {
-                code.append(c);
-                i++;
-            }
-        }
-        return code.toString();
-    }
-
-    /** The position after the quote that closes the one at {@code start}, or -1. */
-    private static int endOfQuoted(String text, int start) {
-        for (int i = start + 1; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (c == '\\') {
-                i++;
-            } else if (c == text.charAt(start)) {
-                return i + 1;
-            } else if (c == '\n' || c == '\r') {
-                return -1;
-            }
-        }
-        return -1;
-    }
-
-    /**
-     * Splits what follows "with (" at the commas that are not inside brackets or quotes.
-     *
-     * @return the position after the closing bracket, or -1 when there is none
-     */
-    private static int split(String code, int from, List<String> entries) {
-        int depth = 0;
-        int entryStart = from;
-        for (int i = from; i < code.length(); i++) {
-            char c = code.charAt(i);
-            if (c == '\'' || c == '"') {
-                i = endOfQuoted(code, i) - 1;
-            } else if (c == '(' || c == '[' || c == '{') {
-                depth++;
-            } else if (depth > 0 && (c == ')' || c == ']' || c == '}')) {
-                depth--;
-            } else if (c == ')') {
-                String last = code.substring(entryStart, i).strip();
-                // Nothing after the last comma is not an entry.
-                if (!last.isEmpty()) {
-                    entries.add(last);
-                }
-                return i + 1;
-            } else if (depth == 0 && c == ',') {
-                entries.add(code.substring(entryStart, i).strip());
-                entryStart = i + 1;
-            }
-        }
-        return -1;
-    }
-
     private static void readEntries(List<String> entries, Map<String, String> values, List<NamedColour> colours,
-            List<String> problems) {
+            List<FontFace> faces, List<String> problems) {
         Map<String, ValueDefinition> definitions = new LinkedHashMap<>();
         DesignValues.DEFINITIONS.forEach(definition -> definitions.put(definition.name(), definition));
         Set<String> seen = new HashSet<>();
@@ -277,12 +226,10 @@ public final class ValuesFile {
                 }
             } else if (name.equals(COLOURS)) {
                 readColours(written, colours, problems);
-            } else if (!name.equals(FONT_FAMILIES)) {
+            } else if (name.equals(FONT_FAMILIES)) {
+                readFontFamilies(written, faces, problems);
+            } else {
                 problems.add("$" + name + " is not a value of the design system.");
-            } else if (!isBracketed(written)) {
-                // What is in the brackets is not read; anything after them would be lost unseen.
-                problems.add("$" + name + " must be one list in brackets, followed by a comma or the end of the"
-                        + " list, not: " + written);
             }
         }
     }
@@ -294,7 +241,7 @@ public final class ValuesFile {
             return;
         }
         List<String> entries = new ArrayList<>();
-        split(written, 1, entries);
+        SassText.split(written, 1, entries);
         List<NamedColour> found = new ArrayList<>();
         for (String entry : entries) {
             Matcher matcher = MAP_ENTRY.matcher(entry);
@@ -313,9 +260,63 @@ public final class ValuesFile {
         colours.addAll(found);
     }
 
+    /** Takes the faces of a {@code $font-families} map, or says why it cannot be read. */
+    private static void readFontFamilies(String written, List<FontFace> faces, List<String> problems) {
+        if (!isBracketed(written)) {
+            problems.add("$" + FONT_FAMILIES + " must be a map of families and their faces in brackets, followed by a"
+                    + " comma or the end of the list, not: " + written);
+            return;
+        }
+        Set<String> names = new HashSet<>();
+        Set<String> files = new HashSet<>();
+        for (String entry : inBrackets(written)) {
+            Matcher matcher = MAP_ENTRY.matcher(entry);
+            String name = matcher.matches() && isQuoted(matcher.group(1)) ? unquoted(matcher.group(1)) : null;
+            String list = name == null ? "" : matcher.group(2).strip();
+            List<String> maps = isBracketed(list) ? inBrackets(list) : List.of();
+            List<FontFace> found = maps.stream().map(ValuesFile::face).toList();
+            if (name == null || !FontFolder.isFamilyName(name) || !names.add(name) || found.isEmpty()
+                    || !found.stream().allMatch(
+                            face -> face != null && face.isFaceOf(name) && files.add(face.file()))) {
+                problems.add("$" + FONT_FAMILIES + " holds what cannot be read as a font family and its faces: "
+                        + entry);
+                return;
+            }
+            faces.addAll(found);
+        }
+    }
+
+    /** The face a {@code (weight: ..., style: ..., file: '...')} map stands for, or null when it is not such a map. */
+    private static FontFace face(String written) {
+        if (!isBracketed(written)) {
+            return null;
+        }
+        Map<String, String> parts = new LinkedHashMap<>();
+        for (String entry : inBrackets(written)) {
+            Matcher matcher = MAP_ENTRY.matcher(entry);
+            if (!matcher.matches()
+                    || parts.put(unquoted(matcher.group(1)), matcher.group(2).strip()) != null) {
+                return null;
+            }
+        }
+        if (!parts.keySet().equals(Set.of("weight", "style", "file")) || !isQuoted(parts.get("file"))) {
+            return null;
+        }
+        // The two weights of a variable font may have any space between them.
+        String weight = unquoted(parts.get("weight")).replaceAll("\\s+", " ");
+        return new FontFace(weight, unquoted(parts.get("style")), unquoted(parts.get("file")));
+    }
+
+    /** The entries of a text that is one pair of round brackets and what is in them. */
+    private static List<String> inBrackets(String written) {
+        List<String> entries = new ArrayList<>();
+        SassText.split(written, 1, entries);
+        return entries;
+    }
+
     /** Whether the text is one pair of round brackets and what is in them. */
     private static boolean isBracketed(String written) {
-        return written.startsWith("(") && split(written, 1, new ArrayList<>()) == written.length();
+        return written.startsWith("(") && SassText.split(written, 1, new ArrayList<>()) == written.length();
     }
 
     /**
@@ -340,7 +341,7 @@ public final class ValuesFile {
     /** Whether the whole text is one quoted text. */
     private static boolean isQuoted(String written) {
         return (written.startsWith("'") || written.startsWith("\""))
-                && endOfQuoted(written, 0) == written.length();
+                && SassText.endOfQuoted(written, 0) == written.length();
     }
 
     private static String unquoted(String written) {

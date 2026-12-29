@@ -1,0 +1,93 @@
+package dev.aquilacms.design.editor;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+class FontFileNameTest {
+
+    @Test
+    void aVariableFontHoldsEveryWeight() {
+        for (String name : new String[] {"Inter-Variable", "Inter[wght]", "Inter-wght", "Inter-VF", "InterVF",
+                "inter_vf_latin", "InterVariable"}) {
+            assertFace("Inter", name, "100 900", "normal");
+        }
+        // "vf" inside a longer word says nothing.
+        assertThat(FontFileName.read("Inter", "Inter-vfx.woff2")).isEmpty();
+    }
+
+    @Test
+    void eachWeightWordHasItsWeight() {
+        String[][] words = {{"Thin", "100"}, {"Hairline", "100"}, {"ExtraLight", "200"}, {"UltraLight", "200"},
+                {"Light", "300"}, {"Regular", "400"}, {"Normal", "400"}, {"Medium", "500"}, {"SemiBold", "600"},
+                {"DemiBold", "600"}, {"Bold", "700"}, {"ExtraBold", "800"}, {"UltraBold", "800"}, {"Black", "900"},
+                {"Heavy", "900"}};
+        for (String[] word : words) {
+            assertFace("Inter", "Inter-" + word[0], word[1], "normal");
+        }
+    }
+
+    @Test
+    void aCompoundWeightWordMayBeSplit() {
+        for (String separator : new String[] {" ", "-", "_"}) {
+            assertFace("Inter", "Inter-Extra" + separator + "Light", "200", "normal");
+            assertFace("Inter", "Inter-ultra" + separator + "light", "200", "normal");
+            assertFace("Inter", "Inter-Semi" + separator + "Bold", "600", "normal");
+            assertFace("Inter", "Inter-demi" + separator + "bold", "600", "normal");
+            assertFace("Inter", "Inter-Extra" + separator + "Bold", "800", "normal");
+            assertFace("Inter", "Inter-ULTRA" + separator + "BOLD", "800", "normal");
+        }
+    }
+
+    @Test
+    void aNumberInHundredsIsAWeight() {
+        for (int weight = 100; weight <= 900; weight += 100) {
+            assertFace("Inter", "inter-v13-latin-" + weight, Integer.toString(weight), "normal");
+        }
+        // A word says more than a number.
+        assertFace("Inter", "Inter-700-Light", "300", "normal");
+        for (String name : new String[] {"Inter-1000", "Inter-2700", "Inter-000", "Inter-450", "inter-v13"}) {
+            assertThat(FontFileName.read("Inter", name + ".woff2")).as(name).isEmpty();
+        }
+    }
+
+    @Test
+    void italicIsReadFromTheName() {
+        assertFace("Inter", "Inter-Italic", "400", "italic");
+        assertFace("Inter", "Inter-Ital", "400", "italic");
+        assertFace("Inter", "Inter-BoldItalic", "700", "italic");
+        assertFace("Inter", "inter-v13-latin-700italic", "700", "italic");
+        assertFace("Inter", "InterVariable-Italic", "100 900", "italic");
+        assertFace("Inter", "Inter[wght]", "100 900", "normal");
+        assertFace("Black Ops One", "BlackOpsOne-Regular", "400", "normal");
+    }
+
+    @Test
+    void aNameWithoutWeightOrItalicSaysNothing() {
+        assertThat(FontFileName.read("Inter", "Inter.woff2")).isEmpty();
+        assertThat(FontFileName.read("Inter", "brand-font.woff2")).isEmpty();
+    }
+
+    @Test
+    void theFamilysOwnNameIsNotAWeight() {
+        assertThat(FontFileName.read("Black Ops One", "BlackOpsOne.woff2")).isEmpty();
+        assertThat(FontFileName.read("Black Ops One", "black_ops-one.woff2")).isEmpty();
+        assertFace("Archivo Black", "archivo-black-italic", "400", "italic");
+        assertFace("Work-Sans Thin", "WorkSansThin-Bold", "700", "normal");
+        // A name that does not begin with the family's is read whole.
+        assertFace("Inter", "Black-Inter", "900", "normal");
+    }
+
+    @Test
+    void theExtensionAndTheCaseDoNotMatter() {
+        assertThat(FontFileName.read("Inter", "INTER-BOLDITALIC.WOFF2"))
+                .contains(new FontFace("700", "italic", "Inter/INTER-BOLDITALIC.WOFF2"));
+    }
+
+    private static void assertFace(String family, String name, String weight, String style) {
+        String file = name + ".woff2";
+        assertThat(FontFileName.read(family, file)).as(file)
+                .isEqualTo(Optional.of(new FontFace(weight, style, family + "/" + file)));
+    }
+}

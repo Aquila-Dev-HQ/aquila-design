@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,7 @@ class ValuesFileTest {
         written.put("shadow", "none");
         Path path = folder.resolve("src/main/sass/_values.scss");
 
-        new ValuesFile(path).write(written, List.of());
+        new ValuesFile(path).write(written, List.of(), List.of());
 
         assertThat(Files.readString(path))
                 .startsWith("""
@@ -50,13 +51,16 @@ class ValuesFileTest {
         // A value that could close the map never reaches the file.
         String before = Files.readString(path);
         written.put("space", "8px); @debug (1");
-        assertThatIllegalArgumentException().isThrownBy(() -> new ValuesFile(path).write(written, List.of()));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new ValuesFile(path).write(written, List.of(), List.of()));
         written.put("space", "8px");
         written.put("font-text", "#{1}");
-        assertThatIllegalArgumentException().isThrownBy(() -> new ValuesFile(path).write(written, List.of()));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new ValuesFile(path).write(written, List.of(), List.of()));
         written.put("font-text", "system-sans");
         written.put("color-brand", "#123456");
-        assertThatIllegalArgumentException().isThrownBy(() -> new ValuesFile(path).write(written, List.of()));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new ValuesFile(path).write(written, List.of(), List.of()));
         assertThat(Files.readString(path)).isEqualTo(before);
     }
 
@@ -65,7 +69,7 @@ class ValuesFileTest {
         Map<String, String> values = values(read("""
                 /* merged by hand, with a ) and a ' in the comment */
                 @forward "aquila/design/tokens" with($shadow:none,
-                    $font-families: ('Inter': (('file': 'Inter/400.woff2', 'weight': '400'),)),
+                    $font-families: ('Inter': (('file': 'Inter/400.woff2', 'weight': '400', 'style': normal),)),
                   $font-text :
                       "Inter", // the body's font
                   $color-primary:    #000,
@@ -139,7 +143,7 @@ class ValuesFileTest {
         List<NamedColour> colours = List.of(new NamedColour("accent", "#e07a1f"),
                 new NamedColour("navy", "rgb(0, 0, 128)"));
 
-        file().write(DesignValues.defaults(), colours);
+        file().write(DesignValues.defaults(), colours, List.of());
 
         assertThat(Files.readString(folder.resolve("_values.scss")))
                 .contains("\n  $colors: ('accent': #e07a1f, 'navy': rgb(0, 0, 128)),\n");
@@ -151,7 +155,7 @@ class ValuesFileTest {
                 new NamedColour("primary", "red"), new NamedColour("accent", "red)); @debug (1"),
                 new NamedColour("accent", null)}) {
             assertThatIllegalArgumentException().as(refused.toString())
-                    .isThrownBy(() -> file().write(DesignValues.defaults(), List.of(refused)));
+                    .isThrownBy(() -> file().write(DesignValues.defaults(), List.of(refused), List.of()));
         }
         assertThat(Files.readString(folder.resolve("_values.scss"))).isEqualTo(before);
         assertThat(folder).isDirectoryNotContaining(path -> !path.getFileName().toString().equals("_values.scss"));
@@ -188,7 +192,7 @@ class ValuesFileTest {
         values.put("font-size-h2", "2rem");
         values.remove("radius-large");
 
-        file().write(values, List.of());
+        file().write(values, List.of(), List.of());
 
         assertThat(Files.readString(folder.resolve("_values.scss")))
                 .contains("  $font-size-h2: 2rem,\n")
@@ -209,7 +213,7 @@ class ValuesFileTest {
 
     @Test
     void everyLineEndsInAComma() throws IOException {
-        file().write(DesignValues.defaults(), List.of(new NamedColour("accent", "red")));
+        file().write(DesignValues.defaults(), List.of(new NamedColour("accent", "red")), List.of());
 
         List<String> lines = Files.readAllLines(folder.resolve("_values.scss"));
 
@@ -230,9 +234,15 @@ class ValuesFileTest {
         values.put("color-error", "lch(40% 68 35)");
         values.put("radius-small", "3px");
         values.put("shadow", "0 1px 3px rgb(0 0 0 / 0.12), inset 0 0 0 1px #0000001a");
+        values.put("font-text", "Inter");
+        values.put("font-heading", "Source Serif 4");
 
         file().write(values, List.of(new NamedColour("accent", "oklab(0.68 0.11 0.12)"),
-                new NamedColour("brand-navy", "oklch(25% 0.08 260deg)")));
+                new NamedColour("brand-navy", "oklch(25% 0.08 260deg)")), List.of(
+                        family("Inter", new FontFace("400", "normal", "Inter/Inter-Regular.woff2"),
+                                new FontFace("100 900", "italic", "Inter/InterVariable-Italic.woff2")),
+                        family("Source Serif 4",
+                                new FontFace("700", "normal", "Source Serif 4/SourceSerif4[1]-Bold.woff2"))));
 
         assertThat(Files.readAllBytes(folder.resolve("_values.scss")))
                 .isEqualTo(Files.readAllBytes(Path.of("src", "test", "sass", "_written-values.scss")));
@@ -278,9 +288,105 @@ class ValuesFileTest {
     }
 
     @Test
-    void aQuotedBracketInTheFontFamiliesIsSkipped() throws IOException {
-        assertThat(values(read("@forward 'aquila/design/tokens' with ($font-families: ('a)(': ()), $space: 4px);\n")))
-                .containsEntry("space", "4px");
+    void aQuotedBracketDoesNotEndTheFontFamilies() throws IOException {
+        String content = "@forward 'aquila/design/tokens' with ($font-families: ('a)(': ()), $space: 4px);\n";
+
+        assertThat(unreadable(read(content)).problems()).singleElement().asString().contains("$font-families", "'a)(': ()");
+    }
+
+    @Test
+    void writesTheFamiliesTheFolderHolds() throws IOException {
+        Files.createDirectories(folder.resolve("fonts/Inter"));
+        Files.createDirectories(folder.resolve("fonts/Lora"));
+        Files.writeString(folder.resolve("fonts/Inter/Inter-Regular.woff2"), "font");
+        Files.writeString(folder.resolve("fonts/Inter/Inter-Bold.woff2"), "font");
+        Files.writeString(folder.resolve("fonts/Lora/Lora.woff2"), "font");
+
+        file().write(DesignValues.defaults(), List.of(), new FontFolder(folder.resolve("fonts")).families(Map.of()));
+
+        // Lora has no file with a weight and a style, so it is not declared.
+        assertThat(Files.readString(folder.resolve("_values.scss"))).contains("\n  $font-families: ('Inter': ("
+                + "(weight: 700, style: normal, file: 'Inter/Inter-Bold.woff2'), "
+                + "(weight: 400, style: normal, file: 'Inter/Inter-Regular.woff2'))),\n").doesNotContain("Lora");
+    }
+
+    @Test
+    void refusesAFamilyOrAFaceThatCannotBeWritten() throws IOException {
+        file().write(DesignValues.defaults(), List.of(), List.of());
+        String before = Files.readString(folder.resolve("_values.scss"));
+        FontFace face = new FontFace("400", "normal", "Inter/a.woff2");
+
+        for (FontFamily refused : new FontFamily[] {
+                family("a': (), 'b", new FontFace("400", "normal", "a': (), 'b/a.woff2")),
+                family("system-sans", new FontFace("400", "normal", "system-sans/a.woff2")),
+                family("Inter", new FontFace("400", "normal", "Inter/a'), @debug ('.woff2")),
+                family("Inter", new FontFace("400", "normal", "Inter/#{1}.woff2")),
+                family("Inter", new FontFace("400", "normal", "Inter/a\n.woff2")),
+                family("Inter", new FontFace("400", "normal", "Inter/../a.woff2")),
+                family("Inter", new FontFace("400", "normal", "Lora/a.woff2")),
+                family("Inter", new FontFace("400), @debug (1", "normal", "Inter/a.woff2")),
+                family("Inter", new FontFace("450", "normal", "Inter/a.woff2")),
+                family("Inter", new FontFace("400", "oblique", "Inter/a.woff2")),
+                family("Inter", new FontFace(null, "normal", "Inter/a.woff2")),
+                family("Inter", face, face)}) {
+            assertThatIllegalArgumentException().as(refused.toString())
+                    .isThrownBy(() -> file().write(DesignValues.defaults(), List.of(), List.of(refused)));
+        }
+        assertThatIllegalArgumentException().isThrownBy(() -> file().write(DesignValues.defaults(), List.of(),
+                List.of(family("Inter", face), family("Inter", new FontFace("700", "normal", "Inter/b.woff2")))));
+        assertThat(Files.readString(folder.resolve("_values.scss"))).isEqualTo(before);
+    }
+
+    @Test
+    void readsBackTheFacesItWrote() throws IOException {
+        List<FontFace> faces = List.of(new FontFace("400", "normal", "Inter/a.woff2"),
+                new FontFace("100 900", "italic", "Inter/Inter[wght] (1).woff2"),
+                new FontFace("900", "normal", "Black Ops One/b.woff2"));
+
+        file().write(DesignValues.defaults(), List.of(),
+                List.of(family("Inter", faces.get(0), faces.get(1)), family("Black Ops One", faces.get(2))));
+
+        assertThat(faces(file().read())).containsExactlyElementsOf(faces);
+        // By hand: other spacing, quotes and order, and one face with no comma after it.
+        assertThat(faces(read("""
+                @forward 'aquila/design/tokens' with ($font-families:("Inter":((
+                    file : "Inter/a.woff2" , style:'italic',
+                    weight: 100   900, // the variable one
+                  )),
+                ));
+                """))).containsExactly(new FontFace("100 900", "italic", "Inter/a.woff2"));
+        assertThat(faces(read("@forward 'aquila/design/tokens' with ($font-families: ( ));\n"))).isEmpty();
+        assertThat(faces(read("@forward 'aquila/design/tokens';\n"))).isEmpty();
+    }
+
+    @Test
+    void aFontFamiliesMapItCannotReadIsReported() throws IOException {
+        String face = "(weight: 400, style: normal, file: 'Inter/a.woff2')";
+        for (String map : new String[] {
+                "map.merge((), ())",
+                "(Inter: (" + face + ",))",
+                "('Inter': ())",
+                "('Inter': " + face + ")",
+                "('Inter': 'a.woff2')",
+                "('Inter': (" + face + ",), 'Inter': ((weight: 700, style: normal, file: 'Inter/b.woff2'),))",
+                "('Inter': (" + face + ", " + face + "))",
+                "('Inter': (" + face + ",),, 'Lora': ())",
+                "('Inter': ((weight: 400, style: normal),))",
+                "('Inter': ((weight: 400, file: 'Inter/a.woff2'),))",
+                "('Inter': ((weight: 400, style: normal, file: 'Inter/a.woff2', display: swap),))",
+                "('Inter': ((weight: 400, weight: 400, file: 'Inter/a.woff2'),))",
+                "('Inter': ((weight: bold, style: normal, file: 'Inter/a.woff2'),))",
+                "('Inter': ((weight: 400, style: oblique, file: 'Inter/a.woff2'),))",
+                "('Inter': ((weight: 400, style: normal, file: Inter),))",
+                "('Inter': ((weight: 400, style: normal, file: 'Lora/a.woff2'),))",
+                "('Inter': ((weight: 400, style: normal, file: 'Inter/sub/a.woff2'),))",
+                "('Inter': ((weight: 400, style: normal, file: 'Inter/a.ttf'),))",
+                "('Inter': (" + face + ",)) !default"}) {
+            assertThat(unreadable(read("@forward 'aquila/design/tokens' with ($font-families: " + map + ");\n"))
+                    .problems()).as(map).singleElement().asString().contains("$font-families");
+        }
+        assertThat(unreadable(read("@forward 'aquila/design/tokens' with ($font-families: ('Inter': (mine(),)));\n"))
+                .problems()).singleElement().asString().contains("'Inter': (mine(),)");
     }
 
     private ValuesFile file() {
@@ -300,6 +406,15 @@ class ValuesFileTest {
     private static List<NamedColour> colours(ValuesFile.Reading reading) {
         assertThat(reading).isInstanceOf(ValuesFile.Values.class);
         return ((ValuesFile.Values) reading).colours();
+    }
+
+    private static FontFamily family(String name, FontFace... faces) {
+        return new FontFamily(name, Arrays.asList(faces), List.of(), List.of());
+    }
+
+    private static List<FontFace> faces(ValuesFile.Reading reading) {
+        assertThat(reading).isInstanceOf(ValuesFile.Values.class);
+        return ((ValuesFile.Values) reading).faces();
     }
 
     private static ValuesFile.Unreadable unreadable(ValuesFile.Reading reading) {
