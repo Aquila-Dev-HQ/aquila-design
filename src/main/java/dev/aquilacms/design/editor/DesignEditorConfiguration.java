@@ -1,0 +1,35 @@
+package dev.aquilacms.design.editor;
+
+import dev.aquilacms.design.config.AquilaDesignProperties;
+import java.nio.file.Path;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
+
+/**
+ * The beans of the Design screen. None of them exists unless {@code aquila.design.editor.enabled} is true: the screen
+ * writes into the site's source code.
+ */
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnProperty(prefix = "aquila.design.editor", name = "enabled", havingValue = "true")
+public class DesignEditorConfiguration {
+
+    // Never lazy, even in a site with spring.main.lazy-initialization: a property left on where there is no source tree
+    // must stop the startup, not wait for the first request.
+    @Bean
+    @Lazy(false)
+    SiteSource aquilaDesignSiteSource(AquilaDesignProperties properties) {
+        return new SiteSource(Path.of(properties.editor().siteDirectory()));
+    }
+
+    @Bean
+    ValuesFile aquilaDesignValuesFile(SiteSource source) {
+        return new ValuesFile(source.valuesFile());
+    }
+
+    @Bean
+    FontFolder aquilaDesignFontFolder(SiteSource source) {
+        return new FontFolder(source.fontsDirectory());
+    }
+}
