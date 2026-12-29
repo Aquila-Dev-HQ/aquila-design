@@ -80,6 +80,10 @@ $_font-stacks: (
   @if map.has-key(_built-in-colors(), '#{$name}') {
     @error "The colour '#{$name}' is built in. Set $color-#{$name}, or choose another name.";
   }
+  // The shades of a colour "accent" are named accent-light and accent-dark.
+  @if string.slice('#{$name}', -6) == '-light' or string.slice('#{$name}', -5) == '-dark' {
+    @error "The colour '#{$name}' must not end in -light or -dark, which name a colour's shades. Choose another name.";
+  }
 }
 
 // A built-in colour or one of the site's $colors.
@@ -145,6 +149,10 @@ $_font-stacks: (
 
 // The size of an h1 to h6: $font-size-h<level> when set. Otherwise, from h5 down, headings are the size of the text.
 @function heading-size($level) {
+  $levels: (1, 2, 3, 4, 5, 6);
+  @if not list.index($levels, $level) {
+    @error "There is no heading level '#{$level}'. The levels are: #{$levels}.";
+  }
   $set: list.nth(
     ($font-size-h1, $font-size-h2, $font-size-h3, $font-size-h4, $font-size-h5, $font-size-h6),
     $level
@@ -155,16 +163,20 @@ $_font-stacks: (
   @return $font-size * math.pow($heading-scale, math.max(5 - $level, 0));
 }
 
-// The value of font-family for a font: a built-in stack, or a declared family followed by the built-in fallback stack.
-@function font-stack($key, $fallback) {
+// The value of font-family for a font: a built-in stack, or a declared family followed by the built-in stack that is
+// its fallback.
+@function font-stack($key, $fallback: 'system-sans') {
+  @if not map.has-key($_font-stacks, '#{$fallback}') {
+    @error "There is no fallback '#{$fallback}'. The fallbacks are: #{map.keys($_font-stacks)}.";
+  }
   $name: '#{$key}';
   @if map.has-key($_font-stacks, $name) {
     @return map.get($_font-stacks, $name);
   }
   @if map.has-key($font-families, $name) {
-    @return string.unquote('"#{$name}", #{map.get($_font-stacks, $fallback)}');
+    @return string.unquote('"#{$name}", #{map.get($_font-stacks, '#{$fallback}')}');
   }
-  @error "The font '#{$name}' is chosen but not declared. Open the Design screen and save, or put its files in src/main/resources/static/fonts/#{$name}/.";
+  @error "The font '#{$name}' is chosen but not declared. In src/main/sass/_values.scss, set it back to a built-in one, such as 'system-sans'. Saving in the Design screen declares the files in src/main/resources/static/fonts/#{$name}/; choose the font there.";
 }
 
 // Styles for screens at least as wide as the named breakpoint: small, medium, large or xlarge.

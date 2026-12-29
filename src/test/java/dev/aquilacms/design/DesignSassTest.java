@@ -61,6 +61,23 @@ class DesignSassTest {
     }
 
     @Test
+    void theColourFunctionsTakeAColor() {
+        assertThat(css("uses")).contains("color: #111111", "border-color: #666666", "outline-color: rgb(70%");
+    }
+
+    @Test
+    void aFontStackFallsBackToTheSansSerifUnlessToldOtherwise() {
+        assertThat(css("uses")).contains("font-family: \"Inter\", system-ui", "font-family: \"Inter\", ui-monospace");
+    }
+
+    @Test
+    void aSingleFaceNeedsNoCommaAfterIt() {
+        String css = css("single-face");
+        assertThat(css).contains("font-weight: 400;", "src: url(\"../fonts/Inter/400.woff2\") format(\"woff2\");");
+        assertThat(css.split("@font-face", -1)).hasSize(2);
+    }
+
+    @Test
     void aSetRadiusWinsInTheFunction() {
         assertThat(css("radius-set")).contains("border-radius: 3px 16px");
     }

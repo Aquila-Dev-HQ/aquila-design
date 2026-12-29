@@ -1,4 +1,7 @@
-@use 'aquila/design/tokens' as d with ($colors: ('accent': #e07a1f));
+@use 'aquila/design/tokens' as d with ($colors: ('accent': #e07a1f), $font-families: ('Inter': ()));
 .sample { color: d.named-color('accent'); border-color: d.named-color('primary');
   border-radius: d.radius(small) d.radius() d.radius(large);
   @include d.breakpoint(medium) { padding: d.space(2); } }
+.named { color: d.on($color: #ffffff); border-color: d.light($color: #000000); outline-color: d.dark($color: #ffffff);
+  font-family: d.font-stack($key: 'Inter'); }
+.stack { font-family: d.font-stack('Inter', 'system-mono'); }

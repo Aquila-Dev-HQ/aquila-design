@@ -1,6 +1,7 @@
 // Loads the files of the declared families in use; the other declared families are not downloaded by anyone.
 @use 'sass:list';
 @use 'sass:map';
+@use 'sass:meta';
 @use 'tokens' as *;
 
 $_loaded: ();
@@ -13,7 +14,12 @@ $_loaded: ();
   @if map.has-key($font-families, $family) and not list.index($_loaded, $family) {
     $_loaded: list.append($_loaded, $family);
 
-    @each $face in map.get($font-families, $family) {
+    $faces: map.get($font-families, $family);
+    // Without a comma after it, Sass reads a single face in brackets as that face, not as a list of one.
+    @if meta.type-of($faces) == 'map' {
+      $faces: ($faces,);
+    }
+    @each $face in $faces {
       @font-face {
         font-family: $family;
         font-style: #{map.get($face, 'style')};
