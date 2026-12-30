@@ -4,6 +4,7 @@
 // an approximation of what Sass makes.
 import type { Font } from './api'
 
+// The built-in fonts' values of font-family, the same as $_font-stacks in _tokens.scss.
 const STACKS: Record<string, string> = {
   'system-sans': 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
   'system-serif': 'Georgia, "Times New Roman", serif',
@@ -14,10 +15,14 @@ const STACKS: Record<string, string> = {
 // one file of samples. A longer text is refused unread, since these are matched at every keystroke and the time that some
 // of them take grows with the square of the length.
 const MAX_LENGTH = 500
+// A length in px or rem: the number and the unit are captured apart, for the arithmetic.
 const LENGTH = /^(\d+(?:\.\d+)?|\.\d+)(px|rem)$/
 const NUMBER = /^(\d+(?:\.\d+)?|\.\d+)$/
+// A font's key: letters and digits of any script, then also spaces, underscores, dots and hyphens.
 const FONT = /^[\p{L}\p{N}][\p{L}\p{N} _.-]*$/u
+// One offset, blur or spread of a shadow: a bare 0, or a signed number with a unit.
 const SHADOW_LENGTH = /^(?:0|[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem|em))$/
+// The name of a site's own colour: lower-case letters, digits and hyphens, a letter first, 40 characters at most.
 const COLOR_NAME = /^[a-z][a-z0-9-]{0,39}$/
 
 /** The named colours of CSS. */
@@ -39,6 +44,7 @@ const NAMES = new Set(
   wheat white whitesmoke yellow yellowgreen
 `.trim().split(/\s+/),
 )
+// #rgb, #rgba, #rrggbb or #rrggbbaa.
 const HEX = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i
 // The parts of a colour function.
 const N = '-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)'
@@ -49,6 +55,7 @@ const HUE = `${N}(?:deg|rad|grad|turn)?`
 const spaced = (name: string, ...parts: string[]) => new RegExp(`^${name}\\( *${parts.join(' +')}(?: */ *${EITHER})? *\\)$`)
 /** Three components and the alpha, separated by commas. */
 const commas = (name: string, ...parts: string[]) => new RegExp(`^${name}\\( *${parts.join(' *, *')}(?: *, *${EITHER})? *\\)$`)
+// The colour functions that are taken: the modern form with spaces, and the older one with commas for rgb and hsl.
 const FUNCTIONS = [
   spaced('rgba?', EITHER, EITHER, EITHER),
   spaced('hsla?', HUE, PERCENTAGE, PERCENTAGE),
@@ -59,15 +66,19 @@ const FUNCTIONS = [
   commas('hsla?', HUE, PERCENTAGE, PERCENTAGE),
 ]
 
+// Matches a value against a pattern, but never one longer than MAX_LENGTH.
 const match = (pattern: RegExp, value: string) => (value.length <= MAX_LENGTH ? pattern.exec(value) : null)
 
 /** Whether a colour that a site adds can have this name. */
 export const isColorName = (name: string) => COLOR_NAME.test(name) && !/-(?:light|dark)$/.test(name)
 
+// Whether the value is a colour in one of the forms the server takes: a CSS name, a hex colour or a colour function.
 function isColor(value: string): boolean {
   return NAMES.has(value) || [HEX, ...FUNCTIONS].some((form) => match(form, value))
 }
 
+// Whether the value is `none` or up to four box shadows separated by commas. Each is two to four lengths together,
+// with at most one colour and at most one `inset` before or after them.
 function isShadow(value: string): boolean {
   if (value === 'none') return true
   if (value.length > MAX_LENGTH) return false
@@ -76,6 +87,7 @@ function isShadow(value: string): boolean {
   return (
     layers.length <= 4 &&
     layers.every((layer) => {
+      // One letter for each part: i for inset, l for a length, c for a colour, x for anything else.
       const kinds = layer
         .split(/ +(?![^()]*\))/)
         .map((part) => (part === 'inset' ? 'i' : SHADOW_LENGTH.test(part) ? 'l' : isColor(part) ? 'c' : 'x'))
@@ -106,10 +118,12 @@ export function previewProperties(values: Record<string, string>): Record<string
     return parts ? `${Number((Number(parts[1]) * factor).toFixed(10))}${parts[2]}` : undefined
   }
 
+  // Sets the property, unless there is no value for it.
   function set(property: string, value: string | undefined) {
     if (value !== undefined) properties[property] = value
   }
 
+  // Each colour with its two shades and the colour of text on it.
   for (const [key, value] of Object.entries(values)) {
     const name = key.startsWith('color-') ? key.slice('color-'.length) : ''
     if (!isColorName(name) || !isColor(value)) continue
@@ -121,6 +135,7 @@ export function previewProperties(values: Record<string, string>): Record<string
 
   for (let step = 1; step <= 8; step++) set(`--aq-space-${step}`, length('space', step))
 
+  // The small and large radius are half and double of the radius while they are left empty.
   set('--aq-radius-small', values['radius-small'] ? length('radius-small') : length('radius', 0.5))
   set('--aq-radius', length('radius'))
   set('--aq-radius-large', values['radius-large'] ? length('radius-large') : length('radius', 2))
@@ -134,6 +149,8 @@ export function previewProperties(values: Record<string, string>): Record<string
   const scale = values['heading-scale'] ?? ''
   for (let level = 1; level <= 6; level++) {
     const name = `font-size-h${level}`
+    // A size that is left empty is the font size times the scale, once more for each level above h5; h5 and h6 are the
+    // size of the text.
     const derived = match(NUMBER, scale) ? length('font-size', Number(scale) ** Math.max(5 - level, 0)) : undefined
     set(`--aq-${name}`, values[name] ? length(name) : derived)
   }

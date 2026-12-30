@@ -10,6 +10,7 @@ import { previewProperties } from './preview'
 import SiteColors from './SiteColors.vue'
 import ValueField from './ValueField.vue'
 
+// What is being edited: the values, the site's own colours, and the weight and style of each font file.
 interface Form {
   values: Record<string, string>
   /** The id keeps a row's controls with it when a row above is removed. */
@@ -18,32 +19,44 @@ interface Form {
   faces: Record<string, Placement>
 }
 
+// How the last save ended, for the message under the buttons. `refused` is a save with messages at the fields, from
+// the server (422) or from this screen; `failed` is any other failure.
 type Outcome = { kind: 'saved' } | { kind: 'uncompiled'; output: string } | { kind: 'refused' } | { kind: 'failed'; message: string }
   /** The file is not the one this screen has read, so nothing was saved: it can be read, or it cannot any more. */
   | { kind: 'conflict'; message: string } | { kind: 'unreadable' }
 
+// The headings of the groups the server's definitions name. A group that is not here is shown by its name.
 const TITLES: Record<string, string> = {
   colors: 'Colors', spacing: 'Spacing', radius: 'Corner radius', typography: 'Typography', layout: 'Layout', shadows: 'Shadows',
 }
 
+/** The server's last answer; null until the first load has come back. */
 const design = ref<Design | null>(null)
 const form = ref<Form>({ values: {}, colors: [], faces: {} })
 /** The form as it was loaded or last saved. */
 const loaded = ref<Form>({ values: {}, colors: [], faces: {} })
+/**
+ * The messages of a refused save, by what they are about: a value's name, `colors[<index>].name`,
+ * `colors[<index>].value` or `faces[<file>]`.
+ */
 const errors = ref<Record<string, string>>({})
 const outcome = ref<Outcome | null>(null)
+/** Why the last load failed; empty when it did not. */
 const loadFailure = ref('')
 const saving = ref(false)
 /** The values are saved but did not compile, so Save stays on offer: the cause is often outside the values. */
 const uncompiled = ref(false)
+// The last id given to a colour row.
 let rows = 0
 
+// A copy that shares nothing with the form it is made from, so that editing one leaves the other as it was.
 const copy = (from: Form): Form => ({
   values: { ...from.values },
   colors: from.colors.map((color) => ({ ...color })),
   faces: Object.fromEntries(Object.entries(from.faces).map(([file, face]) => [file, { ...face }])),
 })
 
+// The form for what the server answered: every file of the fonts folder gets an entry, the unplaced ones an empty one.
 function formOf(answer: Design): Form {
   const faces: Record<string, Placement> = {}
   for (const font of answer.fonts) {
@@ -57,12 +70,14 @@ function formOf(answer: Design): Form {
   }
 }
 
+// Shows the answer, in place of whatever was being edited.
 function take(answer: Design) {
   design.value = answer
   loaded.value = formOf(answer)
   form.value = copy(loaded.value)
 }
 
+// Reads the design from the server. A failure is kept as a message, and what the screen showed before stays.
 async function load() {
   loadFailure.value = ''
   try {
@@ -73,10 +88,12 @@ async function load() {
 }
 onMounted(load)
 
+// A form as a text, without the row ids, which are new at every load.
 const comparable = ({ values, colors, faces }: Form) =>
   JSON.stringify([values, colors.map(({ name, value }) => [name, value]), faces])
 const dirty = computed(() => comparable(form.value) !== comparable(loaded.value))
 
+// What a save sends. A file without a weight and style is left out, which leaves it unplaced.
 function change(): Change {
   return {
     fingerprint: design.value?.fingerprint ?? '',
@@ -87,6 +104,7 @@ function change(): Change {
 }
 
 const HALF_PLACED = 'Choose both a weight and a style, or neither.'
+// Whether a file has a weight or a style, but not both.
 const halfPlaced = ({ weight, style }: Placement) => !weight !== !style
 
 // A message is about what was sent, so it goes when its field is changed.
@@ -105,6 +123,10 @@ function place(file: string, changed: Partial<Placement>) {
   if (errors.value[key] !== HALF_PLACED || !halfPlaced(face)) delete errors.value[key]
 }
 
+/**
+ * Sends the form. After a save that wrote the file, the form counts as saved and is read back, whether or not the
+ * styles compiled. A 422 puts the server's messages at the fields, a 409 is explained by reading the file.
+ */
 async function save() {
   // A half choice would not be sent, and reading the file back would drop it.
   const half = Object.entries(form.value.faces).filter(([, face]) => halfPlaced(face))
@@ -171,6 +193,7 @@ async function loadAgain() {
   outcome.value = null
 }
 
+// Puts the form back to what was loaded or last saved.
 function reset() {
   form.value = copy(loaded.value)
   errors.value = {}
@@ -178,6 +201,7 @@ function reset() {
   if (outcome.value?.kind !== 'uncompiled' && outcome.value?.kind !== 'conflict') outcome.value = null
 }
 
+// The definitions by group, in the order in which the server first names each group.
 const groups = computed(() => {
   const definitions = design.value?.definitions ?? []
   return [...new Set(definitions.map((d) => d.group))].map((name) => ({
@@ -202,12 +226,14 @@ const choices = computed(() =>
     .map((font) => ({ label: font.label, value: font.key })),
 )
 
+// The values the preview is drawn with: the form's values, and each colour row as `color-<name>`.
 const previewValues = computed(() => {
   const values = { ...form.value.values }
   // A row does not take the place of a built-in colour of the same name, which the server refuses.
   for (const { name, value } of form.value.colors) values[`color-${name}`] ??= value
   return values
 })
+// The custom properties those values give. An optional value that is left empty shows its one as the placeholder.
 const derived = computed(() => previewProperties(previewValues.value))
 
 // A message about a colour is by position, so none stays when the rows change.

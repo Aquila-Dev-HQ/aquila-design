@@ -51,22 +51,30 @@ public final class ValuesFile {
     public record Unreadable(String fingerprint, String content, List<String> problems) implements Reading {
     }
 
+    // The comment a written file begins with.
     private static final String HEADER = "// Written by the Design screen of aquila-design. "
             + "Values may be changed here by hand; other comments are not kept.\n";
+    // The design system's module that the file forwards, as Sass loads it.
     private static final String TOKENS = "aquila/design/tokens";
+    // The two variables that are maps and not single values: $colors here, and $font-families below.
     private static final String COLORS = "colors";
+    // The fingerprint when there is no file.
     private static final String NO_FILE = "none";
     private static final String FONT_FAMILIES = "font-families";
 
     // The start of the statement, up to and including the "(" of "with (" or, without one, up to what follows the URL.
     private static final Pattern START = Pattern.compile(
             "\\s*@forward\\s*(?:'" + TOKENS + "'|\"" + TOKENS + "\")\\s*(with\\s*\\()?");
+    // What may follow the statement: a semicolon at most.
     private static final Pattern END = Pattern.compile("\\s*;?\\s*");
+    // One "$name: value" of the list after "with"; the value may run over several lines.
     private static final Pattern ENTRY = Pattern.compile("\\$([A-Za-z0-9_-]+)\\s*:(.*)", Pattern.DOTALL);
+    // One "key: value" of a Sass map, the key quoted or a plain word.
     private static final Pattern MAP_ENTRY =
             Pattern.compile("('[^'\\\\]*'|\"[^\"\\\\]*\"|[A-Za-z0-9_-]+)\\s*:(.*)", Pattern.DOTALL);
     // The semicolon that ends the statement itself.
     private static final Pattern SEMICOLON = Pattern.compile("^\\s*;");
+    // A font written without quotes: one word.
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z][A-Za-z0-9_-]*");
 
     private final Path file;
@@ -133,6 +141,7 @@ public final class ValuesFile {
         return fingerprint(bytes);
     }
 
+    /** The SHA-256 hash of the file's bytes, in hex digits. */
     private static String fingerprint(byte[] content) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
@@ -165,6 +174,7 @@ public final class ValuesFile {
         return "(" + String.join(", ", entries) + ")";
     }
 
+    /** Adds one indented {@code $name: value,} line. */
     private static void appendEntry(StringBuilder content, String name, String value) {
         content.append("  $").append(name).append(": ").append(value).append(",\n");
     }
@@ -218,6 +228,11 @@ public final class ValuesFile {
         }
     }
 
+    /**
+     * Reads the {@code $name: value} entries: a value of the design system goes over its default, {@code $colors} and
+     * {@code $font-families} are read as maps, and an optional value written as {@code null} is unset. Anything else, a
+     * name set twice included, is a problem.
+     */
     private static void readEntries(List<String> entries, Map<String, String> values, List<NamedColor> colors,
             List<FontFace> faces, List<String> problems) {
         Map<String, ValueDefinition> definitions = new LinkedHashMap<>();
@@ -367,6 +382,7 @@ public final class ValuesFile {
                 && SassText.endOfQuoted(written, 0) == written.length();
     }
 
+    /** The text without the quotes around it; a text that is not quoted is returned as it is. No escape is resolved. */
     private static String unquoted(String written) {
         return isQuoted(written) ? written.substring(1, written.length() - 1) : written;
     }

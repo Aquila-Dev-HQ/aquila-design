@@ -8,10 +8,12 @@ import { fontFaceRules, isColorName, previewProperties } from './preview'
 const props = defineProps<{
   /** The values by name; a colour of the site's own is `color-<name>`. */
   values: Record<string, string>
+  /** The fonts as the server last answered them; the placed files of the folder's families are loaded. */
   fonts: Font[]
 }>()
 
 const properties = computed(() => previewProperties(props.values))
+// The names of the colours to show a swatch of: the built-in ones and the site's own, where the name is a valid one.
 const colors = computed(() =>
   Object.keys(props.values)
     .filter((key) => key.startsWith('color-'))

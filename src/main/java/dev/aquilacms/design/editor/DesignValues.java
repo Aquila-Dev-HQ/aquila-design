@@ -46,9 +46,11 @@ public final class DesignValues {
             new ValueDefinition("shadow", "shadows", "Shadow", ValueKind.SHADOW, "0 1px 3px rgb(0 0 0 / 0.12)",
                     false));
 
+    // From the narrowest to the widest: the order they are compared in.
     private static final List<String> BREAKPOINTS =
             List.of("breakpoint-small", "breakpoint-medium", "breakpoint-large", "breakpoint-xlarge");
 
+    // The built-in colours as $colors names them, without "color-": a site's own colour cannot take one of these names.
     private static final Set<String> BUILT_IN_COLORS = DEFINITIONS.stream()
             .filter(definition -> definition.kind() == ValueKind.COLOR)
             .map(definition -> definition.name().substring("color-".length()))
@@ -66,13 +68,17 @@ public final class DesignValues {
     // A font is written inside single quotes: no quote, backslash, line break or # (which starts interpolation).
     static final Pattern FONT = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} _.-]*");
 
+    // The name of one of a site's own colours.
     private static final Pattern COLOR_NAME = Pattern.compile("[a-z][a-z0-9-]{0,39}");
     // A shadow is written inside single quotes; its layers hold only what SHADOW_LENGTH, "inset" and ColorForm accept.
     private static final Pattern SHADOW_LENGTH =
             Pattern.compile("0|[+-]?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:px|rem|em)");
 
+    // The commas between layers and the spaces between the parts of a layer. The lookahead leaves out those inside
+    // brackets: after them, a ")" comes before any "(".
     private static final Pattern SHADOW_LAYERS = Pattern.compile(" *,(?![^()]*\\)) *");
     private static final Pattern SHADOW_PARTS = Pattern.compile(" +(?![^()]*\\))");
+    // The order of a layer's parts, each written as i (inset), l (length) or c (colour): the lengths stand together.
     private static final Pattern SHADOW_ORDER = Pattern.compile("[ic]*l{2,4}[ic]*");
     private static final String COLOR_PROBLEM =
             "must be a color: # and hex digits, a CSS color name, or a function such as rgb() or oklch()";
@@ -138,6 +144,7 @@ public final class DesignValues {
         return problems;
     }
 
+    /** What is wrong with a colour as it is written, or null. */
     private static String colorProblem(String value) {
         if (value.length() > MAX_LENGTH) {
             return TOO_LONG;
@@ -145,6 +152,10 @@ public final class DesignValues {
         return ColorForm.matches(value) ? null : COLOR_PROBLEM;
     }
 
+    /**
+     * What is wrong with the name of one of a site's own colours, or null. A null name is a problem; so is one that a
+     * built-in colour or the shade of a colour has.
+     */
     private static String nameProblem(String name) {
         if (name != null && name.length() > MAX_LENGTH) {
             return TOO_LONG;
@@ -224,6 +235,7 @@ public final class DesignValues {
                 && kinds.indexOf("i") == kinds.lastIndexOf("i") && kinds.indexOf("c") == kinds.lastIndexOf("c");
     }
 
+    /** Whether the number is from 1 to 2, both included. It must be well formed: anything else throws. */
     private static boolean between1And2(String number) {
         BigDecimal value = new BigDecimal(number);
         return value.compareTo(BigDecimal.ONE) >= 0 && value.compareTo(BigDecimal.TWO) <= 0;
@@ -249,22 +261,27 @@ public final class DesignValues {
         return length.endsWith("rem") ? "rem" : "px";
     }
 
+    /** The number of a well-formed length, without its unit. */
     private static BigDecimal number(String length) {
         return new BigDecimal(length.substring(0, length.length() - unit(length).length()));
     }
 
+    /** A colour, in the "colors" group. */
     private static ValueDefinition color(String name, String label, String defaultValue) {
         return new ValueDefinition(name, "colors", label, ValueKind.COLOR, defaultValue, false);
     }
 
+    /** A length that always has a value. */
     private static ValueDefinition length(String name, String group, String label, String defaultValue) {
         return new ValueDefinition(name, group, label, ValueKind.LENGTH, defaultValue, false);
     }
 
+    /** A length that a site may leave unset: it has no default, and the Sass works it out from other values. */
     private static ValueDefinition optionalLength(String name, String group, String label) {
         return new ValueDefinition(name, group, label, ValueKind.LENGTH, "", true);
     }
 
+    /** A font of the "typography" group; its default is the key of a built-in font. */
     private static ValueDefinition font(String name, String label, String defaultValue) {
         return new ValueDefinition(name, "typography", label, ValueKind.FONT, defaultValue, false);
     }

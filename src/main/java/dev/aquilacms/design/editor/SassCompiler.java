@@ -27,6 +27,7 @@ public final class SassCompiler {
     public record Result(boolean compiled, String output) {
     }
 
+    // How long a build may take before it is stopped.
     private static final Duration TIMEOUT = Duration.ofSeconds(60);
 
     /** How much of the output is kept: its end, where the errors are. */
@@ -36,14 +37,17 @@ public final class SassCompiler {
     private final Duration timeout;
     private final Path temporaryFolder;
 
+    /** A compiler for this site, with the usual timeout and the system's temporary folder. */
     public SassCompiler(SiteSource site) {
         this(site, TIMEOUT);
     }
 
+    /** With another timeout, for tests. */
     SassCompiler(SiteSource site, Duration timeout) {
         this(site, timeout, Path.of(System.getProperty("java.io.tmpdir")));
     }
 
+    /** With another timeout and another folder for the file that takes the build's output, for tests. */
     SassCompiler(SiteSource site, Duration timeout, Path temporaryFolder) {
         this.site = site;
         this.timeout = timeout;
@@ -75,6 +79,10 @@ public final class SassCompiler {
         }
     }
 
+    /**
+     * Starts {@code mvnw -q -o process-resources} in the site's folder, printing to this file with errors and output
+     * together, and waits for it. A build that cannot be started is a failed result.
+     */
     private Result run(Path output) {
         ProcessBuilder build = new ProcessBuilder(
                 List.of(site.directory().resolve("mvnw").toString(), "-q", "-o", "process-resources"))
@@ -88,7 +96,11 @@ public final class SassCompiler {
         }
     }
 
-    /** Waits for a started build that prints to this file. */
+    /**
+     * Waits for a started build that prints to this file. A build that outlasts the timeout, or whose wait is
+     * interrupted, is stopped and has failed; the result still holds the end of what it printed, with the reason after
+     * it.
+     */
     Result finish(Process process, Path output) {
         try {
             // The build is given no input.

@@ -16,14 +16,17 @@ import type { Component } from 'vue'
 export interface AdminScreen {
   /** The route below /cms/admin/, with no leading slash, for example `my-module/things`. */
   path: string
+  /** The text of the sidebar item. */
   label: string
   /** A Lucide icon name such as `i-lucide-layout-template`. */
   icon?: string
+  /** Drawn in the body of the admin layout while the route is open. */
   component: Component
 }
 
 // ---- Since version 2: the editor of a field
 
+/** The kinds of field, by the names the API uses. */
 export type FieldType =
   | 'text'
   | 'longText'
@@ -44,11 +47,15 @@ export type FieldType =
 export interface FieldView {
   key: string
   label: string
+  /** A hint for the editor; the form shows it with the field. */
   help: string | null
   type: FieldType
   required: boolean
+  /** Gets a column in the item list. */
   listed: boolean
+  /** Covered by the item list's text search. */
   searchable: boolean
+  /** Can be filtered on in the item list. */
   filterable: boolean
   /** Depends on `type`. For a repeater: `{ records: string[], mixed: boolean }`, the names of the classes it may hold. */
   options: Record<string, unknown> | null
@@ -116,6 +123,7 @@ export interface FieldPlace {
   path: string
 }
 
+/** An editor for a field, as `registerFieldEditor` takes it. */
 export interface FieldEditorDef {
   /** Takes FieldEditorProps and emits `update:modelValue`. */
   component: Component
@@ -159,6 +167,7 @@ export interface EntryFormProps {
   path?: string
 }
 
+/** What `window.AquilaAdmin` holds. */
 export interface AquilaAdminInterface {
   /** The version of this interface. */
   version: 2

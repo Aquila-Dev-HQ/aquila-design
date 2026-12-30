@@ -4,6 +4,7 @@
 @use 'sass:meta';
 @use 'tokens' as *;
 
+// The families that have their @font-face rules, so that one chosen for two of the three fonts is written once.
 $_loaded: ();
 
 @each $key in ($font-text, $font-heading, $font-code) {

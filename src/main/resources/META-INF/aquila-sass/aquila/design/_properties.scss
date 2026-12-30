@@ -4,6 +4,7 @@
 @use 'tokens' as *;
 
 :root {
+  // The built-in colours, then the site's own, in the order they are declared.
   $names: 'primary', 'secondary', 'text', 'background', 'border', 'success', 'warning', 'error';
   @each $name in map.keys($colors) {
     $names: list.append($names, '#{$name}');

@@ -6,8 +6,10 @@ import { computed } from 'vue'
 import type { Definition } from './api'
 
 const props = defineProps<{
+  /** The kind decides the control: a menu for a font, otherwise an input, with a picker for a color. */
   definition: Pick<Definition, 'name' | 'label' | 'kind'>
   modelValue: string
+  /** The message of a refused save about this value. */
   error?: string
   /** What the colour picker says it picks, where the label alone does not tell; the label when it is left out. */
   picks?: string
@@ -18,6 +20,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
+// Shadows that can be filled in with one click; the input still takes any other.
 const SHADOWS = [
   { label: 'None', value: 'none' },
   { label: 'Soft', value: '0 1px 3px rgb(0 0 0 / 0.12)' },
@@ -31,8 +34,12 @@ const picked = computed(() => {
   return '#' + (hex.length < 6 ? [...hex.slice(0, 3)].map((digit) => digit + digit).join('') : hex.slice(0, 6))
 })
 
+// The value, when it is one of the fonts on offer. A font that is not on offer selects nothing, and the menu shows its
+// name as the placeholder.
 const chosen = computed(() => (props.fonts?.some((font) => font.value === props.modelValue) ? props.modelValue : undefined))
+// Emits the new value as a text; a cleared control gives the empty text.
 const update = (value: unknown) => emit('update:modelValue', String(value ?? ''))
+// The hint at an optional value that is left empty: the placeholder then shows what it comes out as.
 const derived = computed(() => (props.placeholder !== undefined && !props.modelValue ? 'derived' : undefined))
 </script>
 

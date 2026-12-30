@@ -5,10 +5,12 @@
 import ValueField from './ValueField.vue'
 
 defineProps<{
+  /** The rows in order; the id is each row's key, so that a row keeps its controls when one above it is removed. */
   colors: { id: number; name: string; value: string }[]
   /** By `colors[<index>].name` and `colors[<index>].value`. */
   errors: Record<string, string>
 }>()
+// Rows are named by their position. `change` carries the part of the row that was typed: the name or the value.
 const emit = defineEmits<{
   change: [index: number, change: { name?: string; value?: string }]
   remove: [index: number]

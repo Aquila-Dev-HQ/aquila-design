@@ -1,6 +1,7 @@
 // Stand-ins for the admin's own components, for the tests: as little as the screen needs of each.
 import { defineComponent, h, inject, provide, useId, type InjectionKey, type PropType } from 'vue'
 
+// How UFormField hands the id of its label's control to the UInput or USelect inside it.
 const fieldId: InjectionKey<string> = Symbol('field id')
 
 export const UButton = defineComponent({
@@ -56,4 +57,5 @@ export const USelect = defineComponent({
   },
 })
 
+/** All of the stand-ins, to register in a test's mount. */
 export const components = { UButton, UAlert, UFormField, UInput, USelect }

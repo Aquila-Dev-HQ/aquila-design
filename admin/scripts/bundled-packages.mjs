@@ -5,7 +5,9 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 
 export function recordBundledPackages(file) {
+  // The folder of vite.config.ts, which `file` and the listed folders are relative to.
   let root
+  // The packages that stylesheets import, as folders.
   const styles = new Set()
   return {
     name: 'record-bundled-packages',
@@ -21,6 +23,7 @@ export function recordBundledPackages(file) {
         styles.add(`node_modules/${name}`)
       }
     },
+    // Every module of the build that lies in node_modules gives its package's folder; each is listed once.
     generateBundle() {
       const folders = [...this.getModuleIds()]
         .map((source) => source.replace(/^\0/, '').replaceAll('\\', '/').match(/^.*\/node_modules\/(@[^/]+\/)?[^/]+(?=\/)/)?.[0])

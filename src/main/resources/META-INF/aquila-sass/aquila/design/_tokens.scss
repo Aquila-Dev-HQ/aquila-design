@@ -22,6 +22,7 @@ $color-error: #b3261e !default;
 $colors: () !default;
 
 // Spacing and radius
+// One step of spacing; see space().
 $space: 8px !default;
 $radius: 4px !default;
 // When null, half and double of $radius.
@@ -29,10 +30,12 @@ $radius-small: null !default;
 $radius-large: null !default;
 
 // Typography
+// A font is 'system-sans', 'system-serif' or 'system-mono', or the name of a family in $font-families.
 $font-text: 'system-sans' !default;
 $font-heading: 'system-sans' !default;
 $font-code: 'system-mono' !default;
 $font-size: 16px !default;
+// How many times larger each heading level is than the one below it, from h4 up.
 $heading-scale: 1.25 !default;
 // The size of one heading level. When null, it follows from $font-size and $heading-scale.
 $font-size-h1: null !default;
@@ -45,6 +48,7 @@ $font-size-h6: null !default;
 $font-families: () !default;
 
 // Layout
+// The widest a page's content gets, and the widths from which breakpoint() applies.
 $content-width: 72rem !default;
 $breakpoint-small: 36rem !default;
 $breakpoint-medium: 48rem !default;
@@ -103,6 +107,7 @@ $_font-stacks: (
   @error "There is no color '#{$key}'. The colors are: #{$names}.";
 }
 
+// A distance of so many steps of $space.
 @function space($steps) {
   @return $space * $steps;
 }
@@ -129,10 +134,12 @@ $_font-stacks: (
   @error "There is no radius '#{$key}'. The radii are: small, base, large.";
 }
 
+// The light shade of a colour: its lightness moved 40% of the way to white.
 @function light($color) {
   @return color.scale($color, $lightness: 40%);
 }
 
+// The dark shade of a colour: its lightness moved 30% of the way to black.
 @function dark($color) {
   @return color.scale($color, $lightness: -30%);
 }
@@ -197,6 +204,7 @@ $_font-stacks: (
   }
 }
 
+// The relative luminance of a colour as WCAG defines it: 0 for black, 1 for white.
 @function _luminance($color) {
   $weights: ('red': 0.2126, 'green': 0.7152, 'blue': 0.0722);
   $sum: 0;
@@ -212,6 +220,7 @@ $_font-stacks: (
   @return $sum;
 }
 
+// The WCAG contrast ratio of two colours, from 1 (the same) to 21 (black on white).
 @function _contrast($first, $second) {
   $a: _luminance($first);
   $b: _luminance($second);

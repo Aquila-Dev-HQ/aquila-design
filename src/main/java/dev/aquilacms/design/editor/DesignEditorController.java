@@ -96,6 +96,10 @@ public class DesignEditorController {
         this.compiler = compiler;
     }
 
+    /**
+     * GET /cms/api/admin/design: everything the screen shows. The values file and the fonts folder are read anew each
+     * time; a values file that cannot be read is still a 200, with {@code readable} false and the reasons.
+     */
     @GetMapping
     Design read() {
         Reading reading = valuesFile.read();
@@ -143,6 +147,10 @@ public class DesignEditorController {
 
     // The body is taken as plain JSON and checked by hand: bound to Java types, a number would pass for a text, and a
     // wrong shape would be refused without saying where.
+    /**
+     * PUT /cms/api/admin/design: saves the values, the site's own colours and the faces given to font files, then
+     * compiles. The answers are those of {@link #saveNow(JsonNode)}; a save waits for one that is running.
+     */
     @PutMapping
     ResponseEntity<Object> save(@RequestBody JsonNode body) {
         synchronized (saving) {
@@ -150,6 +158,19 @@ public class DesignEditorController {
         }
     }
 
+    /**
+     * One save, from reading the file to the end of the build.
+     * <ul>
+     * <li>409 with a {@link Conflict} when the values file cannot be read as values, or is not the content the request
+     * read: nothing is written.</li>
+     * <li>422 with {@link Errors} when anything in the request is wrong: nothing is written.</li>
+     * <li>200 with {@link Saved} once the file is written, also when the build then fails: {@code compiled} says
+     * which.</li>
+     * </ul>
+     *
+     * <p>A request without {@code colors} keeps the colours of the file; one without {@code faces} gives no file a
+     * weight and style.
+     */
     private ResponseEntity<Object> saveNow(JsonNode body) {
         Reading reading = valuesFile.read();
         if (reading instanceof Unreadable unreadable) {
@@ -188,6 +209,7 @@ public class DesignEditorController {
         return ResponseEntity.ok(new Saved(result.compiled(), result.output(), written));
     }
 
+    /** A 409 that says why the values file was left as it is. */
     private static ResponseEntity<Object> conflict(String detail, List<String> problems) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new Conflict(detail, problems));
     }
@@ -232,6 +254,7 @@ public class DesignEditorController {
         return faces;
     }
 
+    /** The text of a JSON string; null for anything else, a missing property included. */
     private static String text(JsonNode json) {
         return json.isString() ? json.asString() : null;
     }

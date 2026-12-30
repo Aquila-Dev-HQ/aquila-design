@@ -4,6 +4,7 @@ import type { Definition, Design, Kind } from './api'
 const definition = (name: string, group: string, label: string, kind: Kind, defaultValue: string): Definition =>
   ({ name, group, label, kind, defaultValue, optional: defaultValue === '' })
 
+/** The definitions of the values, as the server lists them. An optional one has no default value. */
 export function definitions(): Definition[] {
   const color = (name: string, label: string, value: string) => definition(`color-${name}`, 'colors', label, 'color', value)
   return [
@@ -34,9 +35,11 @@ export function definitions(): Definition[] {
   ]
 }
 
+/** Every value by name, at its default. */
 export const defaultValues = (): Record<string, string> =>
   Object.fromEntries(definitions().map((d) => [d.name, d.defaultValue]))
 
+/** A readable design with the default values and the built-in fonts only, and `changes` over it. */
 export function design(changes: Partial<Design> = {}): Design {
   const builtIn = (key: string, label: string) => ({ key, label, builtIn: true, faces: [], unplaced: [], problems: [], clashed: [] })
   return {

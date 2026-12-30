@@ -59,6 +59,11 @@ final class SassText {
     /**
      * Splits what follows "with (" at the commas that are not inside brackets or quotes.
      *
+     * <p>Every quoted text from {@code from} on must be closed, as it is in what {@link #withoutComments(String)}
+     * returns: an open one ends in a {@link StringIndexOutOfBoundsException}.
+     *
+     * @param from    the position after the opening bracket
+     * @param entries takes the entries, stripped; an empty one stands for a comma with nothing before it
      * @return the position after the closing bracket, or -1 when there is none
      */
     static int split(String code, int from, List<String> entries) {

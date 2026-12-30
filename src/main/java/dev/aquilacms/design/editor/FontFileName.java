@@ -25,6 +25,7 @@ final class FontFileName {
     private static final String VARIABLE_WEIGHT = "100 900";
     private static final String SEPARATORS = " -_.,()[]{}";
 
+    // The weight each word stands for.
     private static final Map<String, String> WEIGHTS = Map.ofEntries(
             Map.entry("thin", "100"), Map.entry("hairline", "100"),
             Map.entry("extralight", "200"), Map.entry("ultralight", "200"),
@@ -33,6 +34,7 @@ final class FontFileName {
             Map.entry("bold", "700"), Map.entry("extrabold", "800"), Map.entry("ultrabold", "800"),
             Map.entry("black", "900"), Map.entry("heavy", "900"));
     private static final Set<String> ITALIC = Set.of("italic", "ital");
+    // The words that say a file is a variable font.
     private static final Set<String> VARIABLE = Set.of("variable", "wght", "vf");
     // The first halves of the compound weights, which may be written as a word of their own.
     private static final Set<String> FIRST_HALVES = Set.of("extra", "ultra", "semi", "demi");
@@ -60,6 +62,7 @@ final class FontFileName {
         boolean italic = false;
         boolean variable = false;
         boolean normal = false;
+        // Whether the word before this one was a weight: where "it" means italic.
         boolean afterWeight = false;
         for (int i = 0; i < words.size(); i++) {
             String word = words.get(i);
@@ -75,6 +78,7 @@ final class FontFileName {
                 afterWeight = false;
                 continue;
             }
+            // A first half and the word after it are tried as one weight, as in Extra-Bold, before the word on its own.
             List<String> known = List.of();
             if (FIRST_HALVES.contains(word) && i + 1 < words.size()) {
                 known = knownWords(word + words.get(i + 1));
@@ -124,6 +128,10 @@ final class FontFileName {
         return words;
     }
 
+    /**
+     * Whether a word starts at {@code c}, going by the character before it: a capital after a small letter, or a
+     * change between letters and digits.
+     */
     private static boolean startsWord(char before, char c) {
         return Character.isLowerCase(before) && Character.isUpperCase(c)
                 || Character.isLetter(before) && Character.isDigit(c)
@@ -172,6 +180,7 @@ final class FontFileName {
         return name.substring(end);
     }
 
+    /** Whether the character is ignored in finding the family's name. */
     private static boolean isSeparator(char c) {
         return c == ' ' || c == '-' || c == '_';
     }

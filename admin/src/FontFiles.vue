@@ -6,6 +6,7 @@ import { computed } from 'vue'
 import type { Font, Placement } from './api'
 
 const props = defineProps<{
+  /** The built-in fonts are passed over; only the families of the fonts folder are listed. */
   fonts: Font[]
   /** The weight and style of each file, empty where there is none. */
   faces: Record<string, Placement>
@@ -14,19 +15,23 @@ const props = defineProps<{
   /** What is wrong with the folders that are not families, and font files outside a folder. */
   problems: string[]
 }>()
+// `change` names the file and the part of its placement that was chosen: the weight or the style.
 const emit = defineEmits<{ change: [file: string, change: Partial<Placement>] }>()
 
+// The weights on offer: 100 to 900, and the whole range for a variable font.
 const WEIGHTS = [
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ label: `${n}00`, value: `${n}00` })),
   { label: 'variable', value: '100 900' },
 ]
 const STYLES = ['normal', 'italic'].map((style) => ({ label: style, value: style }))
 
+// The families of the folder, each with all of its files: the unplaced ones first.
 const families = computed(() =>
   props.fonts
     .filter((font) => !font.builtIn)
     .map((font) => ({ ...font, files: [...font.unplaced, ...font.faces.map((face) => face.file)] })),
 )
+// Whether an unplaced file still lacks a weight or a style in the form, so that it gets the hint to choose them.
 const incomplete = (font: Font, file: string) =>
   font.unplaced.includes(file) && !(props.faces[file]?.weight && props.faces[file]?.style)
 </script>

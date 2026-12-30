@@ -29,6 +29,7 @@ public final class FontFolder {
     // What could end the quoted Sass string a file name is written in or start interpolation in it, and what would
     // change the meaning of the url() the name ends up in.
     private static final String UNSAFE = "'\"\\#{}?%";
+    // A font file in a format that is not read; it is reported, where any other file is passed over.
     private static final Pattern OTHER_FONT = Pattern.compile("(?i).*\\.(ttf|otf|woff|eot)", Pattern.DOTALL);
 
     private final Path fontsDirectory;
@@ -71,6 +72,7 @@ public final class FontFolder {
         return List.copyOf(families);
     }
 
+    /** The built-in font stacks, by key, in a map that keeps their order and cannot be changed. */
     private static Map<String, String> builtInFonts() {
         Map<String, String> fonts = new LinkedHashMap<>();
         fonts.put("system-sans", "System sans-serif");
@@ -90,10 +92,12 @@ public final class FontFolder {
         return isWoff2(name) && name.indexOf('/') < 0 && name.chars().noneMatch(FontFolder::isUnsafe);
     }
 
+    /** Whether the name ends in {@code .woff2}, in whatever case. */
     private static boolean isWoff2(String name) {
         return name.regionMatches(true, name.length() - ".woff2".length(), ".woff2", 0, ".woff2".length());
     }
 
+    /** Whether the character is unsafe in Sass or a message: in {@code UNSAFE}, a control character or a line break. */
     private static boolean isUnsafe(int c) {
         // U+2028 and U+2029 are line breaks that are not control characters.
         return UNSAFE.indexOf(c) >= 0 || Character.isISOControl(c) || c == 0x2028 || c == 0x2029;
@@ -106,11 +110,17 @@ public final class FontFolder {
         return shown.toString();
     }
 
+    /** An entry of the fonts folder that is not a family: only its name as it can be shown, and why it is refused. */
     private static FontFamily refused(String entry, String reason) {
         String name = shown(entry);
         return new FontFamily(name, List.of(), List.of(), List.of(name + " " + reason));
     }
 
+    /**
+     * Reads one family's folder. Each {@code .woff2} file gets the weight and style it was given by hand or, without
+     * that, the one its name says. When two files have the same, the one placed by hand wins, then the first by name;
+     * the other is listed as unplaced with a problem. A file whose name says nothing is unplaced without one.
+     */
     private static FontFamily family(String family, Path folder, Map<String, FontFace> placed) {
         List<String> files = new ArrayList<>();
         List<String> problems = new ArrayList<>();
@@ -166,6 +176,7 @@ public final class FontFolder {
         return new FontFamily(family, List.copyOf(kept), List.copyOf(unplaced), List.copyOf(problems));
     }
 
+    /** The weight and style as one text, to compare faces by and to name them in a problem. */
     private static String weightAndStyle(FontFace face) {
         return face.weight() + " " + face.style();
     }

@@ -24,16 +24,19 @@ public class DesignEditorConfiguration {
         return new SiteSource(Path.of(properties.editor().siteDirectory()));
     }
 
+    /** The site's values file, {@code src/main/sass/_values.scss}: what the screen reads and a save replaces. */
     @Bean
     ValuesFile aquilaDesignValuesFile(SiteSource source) {
         return new ValuesFile(source.valuesFile());
     }
 
+    /** The site's fonts folder, which is only read: the font files a save may declare. */
     @Bean
     FontFolder aquilaDesignFontFolder(SiteSource source) {
         return new FontFolder(source.fontsDirectory());
     }
 
+    /** Runs the site's own build after a save, so that the new values reach the compiled CSS. */
     @Bean
     SassCompiler aquilaDesignSassCompiler(SiteSource source) {
         return new SassCompiler(source);

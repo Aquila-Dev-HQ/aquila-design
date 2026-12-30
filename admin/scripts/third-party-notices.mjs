@@ -16,11 +16,13 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+// The licences, by SPDX identifier, that a library in the jar may have.
 const ALLOWED = [
   'MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', '0BSD', 'CC0-1.0', 'Unlicense', 'BlueOak-1.0.0',
   'Python-2.0', 'CC-BY-4.0', 'MPL-2.0',
 ]
 
+// Said in the notices beside a licence that comes from licence-overrides.json.
 const FROM_REPOSITORY = "licence taken from the project's repository; the package declares none"
 
 const [bundledList, output] = process.argv.slice(2)
@@ -44,6 +46,7 @@ for (const [path, entry] of Object.entries(packages)) {
 }
 const sorted = [...libraries.values()].sort((a, b) => (a.id < b.id ? -1 : 1))
 
+// An override must still be needed and complete: one for a library that is gone or now declares a licence fails.
 const overridesFile = new URL('licence-overrides.json', import.meta.url)
 const overrides = existsSync(overridesFile) ? JSON.parse(readFileSync(overridesFile, 'utf8')) : []
 for (const { name, version, licence, evidence, textFile } of overrides) {
@@ -71,15 +74,18 @@ if (refused.length > 0) {
 mkdirSync(dirname(output), { recursive: true })
 writeFileSync(output, sorted.length === 0 ? none() : notices())
 
+/** Prints the message and ends the script with a failure, which stops the Maven build. */
 function fail(message) {
   console.error(message)
   process.exit(1)
 }
 
+/** The notices file when the built files contain no library. */
 function none() {
   return 'THIRD-PARTY NOTICES\n\nThe JavaScript files in this jar contain no third-party libraries.\n'
 }
 
+/** The notices file: the libraries with their licences, then the licence texts. */
 function notices() {
   // Many packages share one text word for word, so each text is written once, under the names it belongs to.
   const byText = new Map()
